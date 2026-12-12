@@ -137,7 +137,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderMedia }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderMedia, contacts: renderContacts }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -394,6 +394,7 @@
         <a class="tile" href="#/app/structure"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.sitemap}</div><div><b>Our Structure</b><small>Hierarchy & where we are</small></div></a>
         ${isAdmin() || S.user.role === 'zone' ? `<a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>${isAdmin() ? 'Zone by zone' : 'Your zone'}</small></div></a>` : ''}
         ${hasPerm('reports') && (isAdmin() || S.user.role === 'zone') ? `<a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>` : ''}
+        ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/contacts"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.phone}</div><div><b>Contact List</b><small>Event people not yet in Tanzeem</small></div></a>` : ''}
         ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants → Tanzeem</small></div></a>` : ''}
         ${canManageUsers() ? `<a class="tile" href="#/app/accounts"><div class="ic" style="background:#e7f6fd;color:var(--ink-3)">${I.key}</div><div><b>Accounts</b><small>${isAdmin() ? 'Users, roles & access' : 'Your zone team'}</small></div></a>` : ''}
         <div class="tile soon"><div class="ic" style="background:#eef1f6;color:var(--muted)">${I.wallet}</div><span class="badge soon">Soon</span><div><b>Finance</b><small>Bait-ul-Maal</small></div></div>
@@ -1234,7 +1235,8 @@
       ${p.phone && !p.member ? `<div class="actions"><a class="btn btn-call" href="tel:${esc(p.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(p.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a></div>` : ''}
     </div>`;
   }
-  function openPerson(p) {
+  function openPerson(p, after) {
+    after = after || drawPeople;
     let chosen = p.status;
     const s = sheet(`<h3>${esc(p.name)}</h3><div class="subt">${esc([p.reg, p.phone, p.email].filter(Boolean).join(' · '))}</div>
       <div class="tags" style="margin-bottom:12px">${p.parts.map(x => `<span>${esc(x.e)} · ${esc(x.l)}${x.d ? ' (' + esc(x.d) + ')' : ''}</span>`).join('')}</div>
@@ -1248,11 +1250,11 @@
     s.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { chosen = b.dataset.st; s.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); });
     s.querySelector('#ps').onclick = async () => {
       const z = s.querySelector('#pzn');
-      try { await api('updatePerson', { pid: p.pid, status: chosen, note: s.querySelector('#pn').value, zone: z ? z.value : '' }); Object.assign(p, { status: chosen, note: s.querySelector('#pn').value, zone: z ? z.value : p.zone }); s.remove(); toast('Saved'); drawPeople(); } catch (e) { toast(e.message); }
+      try { await api('updatePerson', { pid: p.pid, status: chosen, note: s.querySelector('#pn').value, zone: z ? z.value : '' }); Object.assign(p, { status: chosen, note: s.querySelector('#pn').value, zone: z ? z.value : p.zone }); s.remove(); toast('Saved'); after(); } catch (e) { toast(e.message); }
     };
     const ptz = s.querySelector('#ptz'); if (ptz) ptz.onclick = async () => {
       ptz.disabled = true;
-      try { const j = await api('personToMember', { pid: p.pid }); p.member = { id: j.id, level: 'Karkun', status: 'Active' }; p.status = 'Joined'; s.remove(); toast('Added to Tanzeem'); drawPeople(); } catch (e) { toast(e.message); ptz.disabled = false; }
+      try { const j = await api('personToMember', { pid: p.pid }); p.member = { id: j.id, level: 'Karkun', status: 'Active' }; p.status = 'Joined'; s.remove(); toast('Added to Tanzeem'); after(); } catch (e) { toast(e.message); ptz.disabled = false; }
     };
   }
   function openEventEdit(e) {
@@ -1321,6 +1323,59 @@
     };
   }
 
+
+  // ---------- contact list (event people not yet in Tanzeem, by zone) ----------
+  const CL = { q: '', only: 'all', zone: 'all', open: {} };
+  async function renderContacts() {
+    if (!(isAdmin() || hasPerm('requests'))) { location.hash = '#/app'; return; }
+    shell('Contact List', 'Event participants not yet in Tanzeem', '<div class="spinner"></div>', '#/app');
+    try { const b = await api('eventPeople'); EV.people = b.people || []; EV.statuses = b.statuses || []; } catch (e) { toast(e.message); }
+    drawContacts();
+  }
+  function clRows() {
+    return EV.people.filter(p => !p.member && p.status !== 'Joined').filter(p => {
+      if (CL.only === 'not' && p.status !== 'Not contacted') return false;
+      if (CL.only === 'done' && p.status === 'Not contacted') return false;
+      if (CL.zone !== 'all' && p.zone !== CL.zone) return false;
+      if (CL.q && ![p.name, p.phone, p.reg, p.dept].join(' ').toLowerCase().includes(CL.q.toLowerCase())) return false;
+      return true;
+    });
+  }
+  function drawContacts() {
+    const all = EV.people.filter(p => !p.member && p.status !== 'Joined');
+    const rows = clRows();
+    const order = zoneOrder().filter(z => rows.some(p => p.zone === z)).concat([...new Set(rows.map(p => p.zone))].filter(z => !zoneOrder().includes(z)));
+    const zonesAll = zoneOrder().filter(z => all.some(p => p.zone === z));
+    const notC = all.filter(p => p.status === 'Not contacted').length;
+    const main = document.querySelector('.main');
+    main.innerHTML = `
+      <div class="kpis">
+        <div class="kpi blue"><b>${all.length}</b><span>Not yet in Tanzeem</span></div>
+        <div class="kpi red"><b>${notC}</b><span>Not contacted</span></div>
+        <div class="kpi green"><b>${all.length - notC}</b><span>Contacted</span></div>
+        <div class="kpi"><b>${EV.people.filter(p => p.member).length}</b><span>Already in Tanzeem</span></div>
+      </div>
+      <div class="toolbar"><div class="search">${I.search}<input class="input" id="cq" placeholder="Search name, reg. no., phone" value="${esc(CL.q)}"></div><button class="btn btn-sm btn-call" id="csv" style="flex:none">${I.download} Excel</button></div>
+      <div class="chips">${[['all', 'Everyone'], ['not', 'Not contacted'], ['done', 'Contacted']].map(([k, l]) => `<button class="chip ${CL.only === k ? 'on' : ''}" data-only="${k}">${l}</button>`).join('')}</div>
+      ${isAdmin() ? `<div class="chips">${['all', ...zonesAll].map(z => `<button class="chip ${CL.zone === z ? 'on' : ''}" data-cz="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}<span class="n">${z === 'all' ? all.length : all.filter(p => p.zone === z).length}</span></button>`).join('')}</div>` : ''}
+      ${order.map(z => { const list = rows.filter(p => p.zone === z).sort((a, b) => (a.status === 'Not contacted' ? 0 : 1) - (b.status === 'Not contacted' ? 0 : 1) || (a.dept || 'zzz').localeCompare(b.dept || 'zzz') || a.name.localeCompare(b.name)); const open = CL.open[z] !== false; return `
+        <div class="clz"><button class="clh" data-tg="${esc(z)}"><b>${esc(z)}</b><span>${list.length} people · ${list.filter(p => p.status === 'Not contacted').length} not contacted</span><i>${open ? '−' : '+'}</i></button>
+        ${open ? `<div class="clt"><div class="clr head"><span>Name</span><span>Department</span><span>Reg. no.</span><span>Events</span><span>Contact</span></div>
+          ${list.map(p => `<div class="clr" data-cp="${esc(p.pid)}"><span class="nm"><b>${esc(p.name || '—')}</b>${p.phone ? `<a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ''}</span><span class="dp">${esc(p.dept || '—')}</span><span class="rg">${esc(p.reg || '—')}</span>
+            <span class="ev">${p.parts.map(x => `<i>${esc(evShort(x.e))} · ${esc(x.l)}</i>`).join('')}</span><span><em class="status ${ST_P[p.status] || 'st-closed'}">${esc(p.status)}</em></span></div>`).join('')}</div>` : ''}</div>`; }).join('') || `<div class="empty">${I.users}<div>No one here</div></div>`}`;
+    main.querySelectorAll('[data-only]').forEach(b => b.onclick = () => { CL.only = b.dataset.only; drawContacts(); });
+    main.querySelectorAll('[data-cz]').forEach(b => b.onclick = () => { CL.zone = b.dataset.cz; drawContacts(); });
+    main.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { CL.open[b.dataset.tg] = CL.open[b.dataset.tg] === false; drawContacts(); });
+    main.querySelectorAll('[data-cp]').forEach(r => r.onclick = e => { if (!e.target.closest('a')) openPerson(EV.people.find(p => p.pid === r.dataset.cp), drawContacts); });
+    document.getElementById('csv').onclick = () => {
+      const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+      const lines = [['Zone', 'Name', 'Department', 'Reg No', 'Phone', 'Hostel', 'Events', 'Contact status', 'Note'].map(q).join(',')]
+        .concat(clRows().map(p => [p.zone, p.name, p.dept, p.reg, p.phone, p.hostel, p.parts.map(x => x.e + ' - ' + x.l).join('; '), p.status, p.note].map(q).join(',')));
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' })); a.download = 'Contact list.csv'; a.click();
+    };
+    const c = document.getElementById('cq');
+    c.oninput = () => { CL.q = c.value; clearTimeout(c._t); c._t = setTimeout(() => { const pos = c.selectionStart; drawContacts(); const n = document.getElementById('cq'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
+  }
   // ---------- media ----------
   const MD = { tab: 'site' };
   async function renderMedia() {
