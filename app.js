@@ -1158,7 +1158,7 @@
   async function renderEvents() {
     if (!(isAdmin() || hasPerm('requests'))) { location.hash = '#/app'; return; }
     shell('Events', isAdmin() ? 'Participants → Tanzeem' : S.user.zone, '<div class="spinner"></div>', '#/app');
-    try { const [a, b] = await Promise.all([api('events'), api('eventPeople'), loadMeta()]); EV.events = a.events || []; EV.people = b.people || []; EV.statuses = b.statuses || []; } catch (e) { toast(e.message); }
+    try { const [a, b] = await Promise.all([api('events'), api('eventPeople'), loadMeta()]); EV.events = a.events || []; EV.people = (b.people || []).map(fixPh); EV.statuses = b.statuses || []; } catch (e) { toast(e.message); }
     drawEvents();
   }
   function drawEvents() {
@@ -1325,11 +1325,12 @@
 
 
   // ---------- contact list (event people not yet in Tanzeem, by zone) ----------
+  const fixPh = p => { let d = String(p.phone || '').replace(/\D/g, ''); if (d.length === 10 && d[0] === '3') d = '0' + d; if (d.length === 12 && d.indexOf('92') === 0) d = '0' + d.slice(2); if (d) p.phone = d; return p; };
   const CL = { q: '', only: 'all', zone: 'all', open: {} };
   async function renderContacts() {
     if (!(isAdmin() || hasPerm('requests'))) { location.hash = '#/app'; return; }
     shell('Contact List', 'Event participants not yet in Tanzeem', '<div class="spinner"></div>', '#/app');
-    try { const b = await api('eventPeople'); EV.people = b.people || []; EV.statuses = b.statuses || []; } catch (e) { toast(e.message); }
+    try { const b = await api('eventPeople'); EV.people = (b.people || []).map(fixPh); EV.statuses = b.statuses || []; } catch (e) { toast(e.message); }
     drawContacts();
   }
   function clRows() {
