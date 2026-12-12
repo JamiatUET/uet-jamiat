@@ -137,7 +137,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderDashboard, accounts: renderAccounts, zones: renderZones }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -388,11 +388,11 @@
       ${showPush ? `<div class="notice">Turn on notifications to be alerted when someone applies. <button class="linkbtn" id="pushBtn">Enable notifications</button></div>` : ''}
       <div class="tiles">
         ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} total</small></div></a>` : ''}
-        ${isAdmin() ? `<a class="tile" href="#/app/dashboard"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Zone Dashboard</b><small>Progress by zone</small></div></a>` : ''}
+        ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Karkunan · Rufaqa · Arkan</small></div></a>` : ''}
+        <a class="tile" href="#/app/structure"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.sitemap}</div><div><b>Our Structure</b><small>Hierarchy & where we are</small></div></a>
+        ${isAdmin() || S.user.role === 'zone' ? `<a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>${isAdmin() ? 'Zone by zone' : 'Your zone'}</small></div></a>` : ''}
+        ${hasPerm('reports') && (isAdmin() || S.user.role === 'zone') ? `<a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>` : ''}
         ${canManageUsers() ? `<a class="tile" href="#/app/accounts"><div class="ic" style="background:#e7f6fd;color:var(--ink-3)">${I.key}</div><div><b>Accounts</b><small>${isAdmin() ? 'Users, roles & access' : 'Your zone team'}</small></div></a>` : ''}
-        ${isAdmin() ? `<a class="tile" href="#/app/zones"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.sitemap}</div><div><b>Zones & Departments</b><small>Structure of Jamiat UET</small></div></a>` : ''}
-        <div class="tile soon"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><span class="badge soon">Soon</span><div><b>Tanzeem</b><small>Karkunan · Rufaqa · Arkan</small></div></div>
-        <div class="tile soon"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.file}</div><span class="badge soon">Soon</span><div><b>Monthly Report</b><small>Zone report form</small></div></div>
         <div class="tile soon"><div class="ic" style="background:#eef1f6;color:var(--muted)">${I.wallet}</div><span class="badge soon">Soon</span><div><b>Finance</b><small>Bait-ul-Maal</small></div></div>
         <div class="tile soon"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><span class="badge soon">Soon</span><div><b>Media</b><small>Posts & pages</small></div></div>
       </div>`;
@@ -491,7 +491,12 @@
       ${isAdmin() ? `<div class="field"><label>Zone</label><select class="input" id="uz">${zoneOrder().map(z => `<option ${z === a.zone ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label>Assigned to</label><input class="input" id="ua" value="${esc(a.assignedTo || '')}" placeholder="e.g. Ali Zain"></div>
       <div class="field"><label>Notes</label><textarea class="input" id="un" placeholder="What was discussed?">${esc(a.note || '')}</textarea></div>
-      <button class="btn btn-navy btn-block" id="us">Save</button>`);
+      <button class="btn btn-navy btn-block" id="us">Save</button>
+      ${hasPerm('tanzeem') ? `<button class="btn btn-block" style="background:var(--green-soft);color:var(--green);margin-top:10px" id="toTz">${I.users} Add to Tanzeem as Karkun</button>` : ''}`);
+    const toTz = s.querySelector('#toTz'); if (toTz) toTz.onclick = async () => {
+      toTz.disabled = true;
+      try { await api('fromApplication', { id }); toast('Added to Tanzeem as Karkun'); toTz.textContent = 'Added to Tanzeem'; } catch (e) { toast(e.message); toTz.disabled = false; }
+    };
     s.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { chosen = b.dataset.st; s.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); });
     s.querySelector('#us').onclick = async () => {
       const btn = s.querySelector('#us'); btn.disabled = true; btn.textContent = 'Saving…';
@@ -501,7 +506,7 @@
         await api('update', body);
         Object.assign(a, { status: chosen, note: body.note, assignedTo: body.assignedTo, updatedBy: S.user.name, zone: body.zone || a.zone });
         s.remove(); toast('Saved');
-        if (route() === '/app/dashboard') renderDashboard(); else drawJoining();
+        if (/^\/app\/(dashboard|progress)/.test(route())) renderProgress(); else drawJoining();
       } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = 'Save'; }
     };
   }
@@ -586,7 +591,7 @@
   }
   function userCard(u) {
     const role = u.role === 'admin' ? 'Nazim-e-Jamia' : u.role === 'zone' ? 'Nazim Zone' : 'Member';
-    const scope = u.role === 'admin' ? 'Full access' : (u.perms || []).map(p => PERM_LABELS[p] || p).join(', ') + (u.depts && u.depts.length ? ' · Depts: ' + u.depts.join(', ') : '');
+    const scope = u.role === 'admin' ? 'Full access' : (u.perms || []).map(p => PERM_LABELS[p] || p).join(', ') + (u.depts && u.depts.length ? ' · Only: ' + u.depts.join(', ') : '');
     return `<div class="acard" ${u.canEdit ? `data-user="${esc(u.username)}" style="cursor:pointer"` : ''}>
       <div class="row1"><div class="avatar">${esc(initials(u.name || u.username))}</div>
         <div class="who"><b>${esc(u.name || u.username)}</b><span>@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</span></div>
@@ -598,7 +603,7 @@
     const self = !isNew && u.username === S.user.username;
     const zones = (S.meta && S.meta.allZones) || realZones();
     const permsAvail = isAdmin() ? Object.keys(PERM_LABELS) : (S.user.perms || ['requests']);
-    const depts = () => ((S.meta && S.meta.departments) || []).filter(d => d.zone === (s.querySelector('#fz') ? s.querySelector('#fz').value : u.zone));
+    const depts = () => ((S.meta && S.meta.units) || []).filter(d => d.zone === (s.querySelector('#fz') ? s.querySelector('#fz').value : u.zone));
     const s = sheet(`<h3>${isNew ? 'New account' : 'Edit account'}</h3><div class="subt">${isNew ? 'Create a login for a team member.' : '@' + esc(u.username)}</div>
       <div class="field"><label>Full name</label><input class="input" id="fn" value="${esc(u.name || '')}"></div>
       <div class="field"><label>Username (used to sign in)</label><input class="input" id="fu" autocapitalize="none" value="${esc(u.username || '')}"></div>
@@ -607,7 +612,7 @@
       <div id="scopeBox">
         ${isAdmin() ? `<div class="field"><label>Zone</label><select class="input" id="fz">${zones.map(z => `<option ${u.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>Access</label><div class="opts" id="fp">${permsAvail.map(p => `<button class="opt ${u.perms.indexOf(p) >= 0 ? 'on' : ''}" data-p="${p}">${PERM_LABELS[p]}</button>`).join('')}</div></div>
-        <div class="field"><label>Limit to departments (optional — leave empty for the whole zone)</label><div class="chips" id="fd" style="flex-wrap:wrap"></div></div>
+        <div class="field"><label>Limit to departments / hostels (optional — leave empty for the whole zone)</label><div class="chips" id="fd" style="flex-wrap:wrap"></div></div>
       </div>
       ${isNew ? `<div class="field"><label>Password (leave empty to generate one)</label><input class="input" id="fpw" type="text" autocapitalize="none"></div>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:14px"><input type="checkbox" id="fmail"> Email the login details to this person</label>` : ''}
@@ -616,16 +621,16 @@
         <button class="btn btn-call" id="frp">${I.key} Reset password</button>
         <button class="btn ${u.active ? 'btn-rm' : 'btn-wa'}" id="fa">${u.active ? I.pause + ' Pause' : I.play + ' Activate'}</button>
         ${isAdmin() ? `<button class="btn btn-rm" id="fdel">${I.trash} Delete</button>` : ''}</div>` : ''}`);
-    let sel = (u.depts || []).slice();
-    const drawDepts = () => { const box = s.querySelector('#fd'); const list = depts(); box.innerHTML = list.length ? list.map(d => `<button class="chip ${sel.indexOf(d.code) >= 0 ? 'on' : ''}" data-d="${d.code}">${esc(d.code)} · ${esc(d.name)}</button>`).join('') : '<span style="color:var(--muted);font-size:13px">No departments in this zone</span>'; box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const c = b.dataset.d; sel = sel.indexOf(c) >= 0 ? sel.filter(x => x !== c) : sel.concat(c); drawDepts(); }); };
+    let pick = (u.depts || []).slice();
+    const drawDepts = () => { const box = s.querySelector('#fd'); const list = depts(); box.innerHTML = list.length ? list.map(d => `<button class="chip ${pick.indexOf(d.name) >= 0 ? 'on' : ''}" data-d="${esc(d.name)}">${esc(d.name)}</button>`).join('') : '<span style="color:var(--muted);font-size:13px">No units in this zone</span>'; box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const c = b.dataset.d; pick = pick.indexOf(c) >= 0 ? pick.filter(x => x !== c) : pick.concat(c); drawDepts(); }); };
     drawDepts();
-    const fz = s.querySelector('#fz'); if (fz) fz.onchange = () => { sel = []; drawDepts(); };
+    const fz = s.querySelector('#fz'); if (fz) fz.onchange = () => { pick = []; drawDepts(); };
     const fr = s.querySelector('#fr'); const syncRole = () => { s.querySelector('#scopeBox').style.display = fr && fr.value === 'admin' ? 'none' : ''; }; if (fr) { fr.onchange = syncRole; syncRole(); }
     s.querySelectorAll('[data-p]').forEach(b => b.onclick = () => b.classList.toggle('on'));
     s.querySelector('#fs').onclick = async () => {
       const btn = s.querySelector('#fs'); btn.disabled = true;
       const data = { original: isNew ? '' : u.username, name: s.querySelector('#fn').value, username: s.querySelector('#fu').value, email: s.querySelector('#fe').value,
-        role: fr ? fr.value : u.role, zone: fz ? fz.value : u.zone, perms: [...s.querySelectorAll('[data-p].on')].map(b => b.dataset.p), depts: sel };
+        role: fr ? fr.value : u.role, zone: fz ? fz.value : u.zone, perms: [...s.querySelectorAll('[data-p].on')].map(b => b.dataset.p), depts: pick };
       if (isNew) { data.password = s.querySelector('#fpw').value; data.sendEmail = s.querySelector('#fmail').checked; }
       try {
         const j = await api('saveUser', { user: data });
@@ -666,54 +671,449 @@
     s.querySelector('#ok').onclick = () => s.remove();
   }
 
-  // ---------- zones & departments ----------
-  async function renderZones() {
-    if (!isAdmin()) { location.hash = '#/app'; return; }
-    shell('Zones & Departments', 'Structure of Jamiat UET', '<div class="spinner"></div>', '#/app');
-    try { await loadMeta(true); } catch (e) { toast(e.message); }
-    const m = S.meta || { allZones: [], zones: [], departments: [] };
+  // ---------- shared helpers (structure / tanzeem / reports) ----------
+  const LEVELS = ['Karkun', 'Rafiq', 'Umeedwar', 'Rukn'];
+  const LEVEL_PLURAL = { Karkun: 'Karkunan', Rafiq: 'Rufaqa', Umeedwar: 'Umeedwaran', Rukn: 'Arkan' };
+  const LEVEL_CLASS = { Karkun: 'lv-k', Rafiq: 'lv-r', Umeedwar: 'lv-u', Rukn: 'lv-a' };
+  const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  const isoDay = iso => { const d = new Date(iso); if (isNaN(d)) return ''; const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
+  function since(iso) {
+    const d = (Date.now() - new Date(iso).getTime()) / 86400000;
+    if (isNaN(d)) return '';
+    if (d < 1) return 'today';
+    if (d < 30) { const n = Math.round(d); return n + (n === 1 ? ' day' : ' days'); }
+    if (d < 365) { const n = Math.round(d / 30); return n + (n === 1 ? ' month' : ' months'); }
+    const y = (d / 365).toFixed(1).replace('.0', ''); return y + (y === '1' ? ' year' : ' years');
+  }
+  const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+  const canEditUnit = u => isAdmin() || (S.user.role === 'zone' && u.zone === S.user.zone);
+  const sel = (id, opts, cur, blank) => `<select class="input" id="${id}">${blank !== undefined ? `<option value="">${esc(blank)}</option>` : ''}${opts.map(o => { const v = typeof o === 'string' ? o : o[0], l = typeof o === 'string' ? o : o[1]; return `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`;
+
+  // ---------- hierarchy / structure ----------
+  let ORG = null;
+  async function renderStructure() {
+    shell('Our Structure', 'Where Jamiat UET is present', '<div class="spinner"></div>', '#/app');
+    try { ORG = await api('structure'); } catch (e) { toast(e.message); return; }
+    drawStructure();
+  }
+  function zoneStats(z) {
+    const us = ORG.units.filter(u => u.zone === z.name);
+    const lv = { Karkun: 0, Rafiq: 0, Umeedwar: 0, Rukn: 0 };
+    us.forEach(u => { if (u.members && u.type === 'Department') LEVELS.forEach(l => lv[l] += u.members[l] || 0); });
+    if (z.type === 'Hostels') us.forEach(u => { if (u.members) LEVELS.forEach(l => lv[l] += u.members[l] || 0); });
+    return { us, nazm: us.filter(u => u.nazm).length, lv };
+  }
+  function drawStructure() {
+    const view = S.orgView || (window.innerWidth >= 900 ? 'chart' : 'list');
+    const zones = ORG.zones.filter(z => z.active);
+    const units = ORG.units.filter(u => zones.some(z => z.name === u.zone));
+    const totalNazm = units.filter(u => u.nazm).length;
+    const tl = { Karkun: 0, Rafiq: 0, Umeedwar: 0, Rukn: 0 };
+    zones.forEach(z => { const s = zoneStats(z); LEVELS.forEach(l => tl[l] += s.lv[l]); });
+    const jamia = ORG.positions.filter(p => p.level === 'Jamia'), shoba = ORG.positions.filter(p => p.level !== 'Jamia');
     const main = document.querySelector('.main');
     main.innerHTML = `
-      <div class="toolbar"><div class="greet" style="flex:1;margin:0">${m.zones.length} active zones</div>
-        <button class="btn btn-blue" id="nz">${I.plus} Add zone</button></div>
-      <div class="notice">Each department code is the short form used in registration numbers (e.g. <b>CS</b> in 2025-CS-12). New applicants are sent to the zone of their department automatically.</div>
-      ${m.allZones.map(z => { const active = m.zones.indexOf(z) >= 0; const ds = m.departments.filter(d => d.zone === z); return `
-        <div class="acard" style="margin-bottom:12px">
-          <div class="row1"><div class="who"><b>${esc(z)}</b><span>${ds.length} department${ds.length === 1 ? '' : 's'}${active ? '' : ' · inactive'}</span></div>
-            <button class="btn btn-sm btn-call" data-ez="${esc(z)}">Edit</button><button class="btn btn-sm btn-navy" data-ad="${esc(z)}" style="margin-left:6px">${I.plus} Dept</button></div>
-          <div class="chips" style="flex-wrap:wrap;margin-top:10px">${ds.map(d => `<button class="chip" data-ed="${esc(d.code)}">${esc(d.code)} · ${esc(d.name)}</button>`).join('') || '<span style="color:var(--muted);font-size:13px">No departments yet</span>'}</div>
-        </div>`; }).join('')}`;
-    document.getElementById('nz').onclick = () => openZone(null, true);
-    main.querySelectorAll('[data-ez]').forEach(b => b.onclick = () => openZone(b.dataset.ez, m.zones.indexOf(b.dataset.ez) >= 0));
-    main.querySelectorAll('[data-ad]').forEach(b => b.onclick = () => openDept(null, b.dataset.ad));
-    main.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => openDept(m.departments.find(d => d.code === b.dataset.ed)));
+      <div class="kpis">
+        <div class="kpi blue"><b>${pct(totalNazm, units.length)}%</b><span>Coverage · ${totalNazm}/${units.length} units</span></div>
+        <div class="kpi"><b>${zones.length}</b><span>Zones</span></div>
+        <div class="kpi green"><b>${tl.Rukn + tl.Umeedwar + tl.Rafiq}</b><span>Arkan · Umeedwar · Rufaqa</span></div>
+        <div class="kpi"><b>${tl.Karkun}</b><span>Karkunan</span></div>
+      </div>
+      <div class="toolbar">
+        <div class="seg" style="margin:0;flex:1">${[['chart', 'Chart'], ['list', 'List']].map(([k, l]) => `<button class="${view === k ? 'on' : ''}" data-view="${k}">${l}</button>`).join('')}</div>
+        ${isAdmin() ? `<button class="btn btn-sm btn-call" id="addZone" style="flex:none">${I.plus} Zone</button>` : ''}
+      </div>
+      <div class="legend"><span><i class="dot on"></i>Nazm in place</span><span><i class="dot"></i>No nazm yet</span>${isAdmin() || S.user.role === 'zone' ? '<span>Tap a unit to assign its Nazim</span>' : ''}</div>
+      ${view === 'chart' ? chartHtml(jamia, shoba, zones) : listHtml(jamia, shoba, zones)}`;
+    main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { S.orgView = b.dataset.view; drawStructure(); });
+    main.querySelectorAll('[data-unit]').forEach(b => b.onclick = e => { e.stopPropagation(); const u = ORG.units.find(x => x.name === b.dataset.unit); if (u) openUnit(u); });
+    main.querySelectorAll('[data-zedit]').forEach(b => b.onclick = e => { e.stopPropagation(); openZoneEdit(ORG.zones.find(z => z.name === b.dataset.zedit)); });
+    main.querySelectorAll('[data-uadd]').forEach(b => b.onclick = e => { e.stopPropagation(); openUnit(null, b.dataset.uadd); });
+    main.querySelectorAll('[data-pos]').forEach(b => b.onclick = () => openPosition(ORG.positions.find(p => p.position === b.dataset.pos)));
+    ['addPos', 'addPos2'].forEach(id => { const ap = document.getElementById(id); if (ap) ap.onclick = () => openPosition(null); });
+    const az = document.getElementById('addZone'); if (az) az.onclick = () => openZoneEdit(null);
+    const sc = main.querySelector('.org-scroll'); if (sc) sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
   }
-  function openZone(name, active) {
-    const s = sheet(`<h3>${name ? 'Edit zone' : 'New zone'}</h3><div class="subt">${name ? 'Renaming updates departments, accounts and requests too.' : 'Add a new zone, then add its departments.'}</div>
-      <div class="field"><label>Zone name</label><input class="input" id="zn" value="${esc(name || '')}" placeholder="e.g. Hostel Zone"></div>
-      ${name ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:14px"><input type="checkbox" id="za" ${active ? 'checked' : ''}> Active</label>` : ''}
+  function posLine(p) { return `<div class="pos" data-pos="${esc(p.position)}"><small>${esc(p.position)}</small><b>${esc(p.name || 'Not assigned')}</b></div>`; }
+  function unitRow(u) {
+    const m = u.members;
+    return `<button class="urow ${u.nazm ? 'on' : ''}" data-unit="${esc(u.name)}"><i class="dot ${u.nazm ? 'on' : ''}"></i><span class="un">${esc(u.name.replace(' (KSK)', ''))}${u.nazim ? `<small>${esc(u.nazim)}</small>` : ''}</span>${m && m.total ? `<span class="mc">${m.total}</span>` : ''}</button>`;
+  }
+  function zoneBox(z) {
+    const s = zoneStats(z);
+    const groups = [['Department', 'Departments'], ['Hostel', 'Hostels']].map(([t, l]) => [l, s.us.filter(u => u.type === t)]).filter(g => g[1].length);
+    return `<div class="onode zone">
+      <div class="zh" ${isAdmin() ? `data-zedit="${esc(z.name)}"` : ''}><b>${esc(z.name)}</b><small>${z.nazim ? 'Nazim: ' + esc(z.nazim) : 'Nazim not set'}</small></div>
+      <div class="zcov"><span>${s.nazm}/${s.us.length} units</span><div class="progress"><i style="width:${pct(s.nazm, s.us.length)}%"></i></div></div>
+      <div class="zlv">${LEVELS.slice().reverse().map(l => `<span class="${LEVEL_CLASS[l]}" title="${LEVEL_PLURAL[l]}">${l[0] === 'R' && l === 'Rukn' ? 'A' : l[0]} ${s.lv[l]}</span>`).join('')}</div>
+      ${groups.map(([l, list]) => `${groups.length > 1 ? `<div class="ug">${l}</div>` : ''}${list.map(unitRow).join('')}`).join('')}
+      ${isAdmin() ? `<button class="uadd" data-uadd="${esc(z.name)}">${I.plus} Add unit</button>` : ''}
+    </div>`;
+  }
+  function chartHtml(jamia, shoba, zones) {
+    const campuses = ['Main', 'KSK'].map(c => [c, zones.filter(z => (z.campus || 'Main') === c)]).filter(c => c[1].length);
+    return `<div class="org-scroll"><ul class="tree"><li>
+      <div class="onode root"><img src="jamiat.png" alt=""><b>Jamiat UET</b>${jamia.map(posLine).join('')}</div>
+      <ul>
+        <li><div class="onode mid">Shoba-jaat</div><ul><li><div class="onode shoba">${shoba.map(p => `<div class="srow" data-pos="${esc(p.position)}"><b>${esc(p.position)}</b><small>${esc(p.name || 'Not assigned')}</small></div>`).join('')}${isAdmin() ? `<button class="uadd" id="addPos2">${I.plus} Add shoba</button>` : ''}</div></li></ul></li>
+        ${campuses.map(([c, zs]) => `<li><div class="onode mid">${c === 'KSK' ? 'KSK (New) Campus' : 'Main Campus'}</div><ul>${zs.map(z => `<li>${zoneBox(z)}</li>`).join('')}</ul></li>`).join('')}
+      </ul></li></ul></div>
+      <div class="hint">Swipe sideways to see the whole chart.</div>`;
+  }
+  function listHtml(jamia, shoba, zones) {
+    return `<div class="acard" style="margin-bottom:12px"><b>Jamiat UET</b><div class="poslist">${jamia.concat(shoba).map(posLine).join('')}</div></div>
+      <div class="zlist">${zones.map(zoneBox).join('')}</div>
+      ${isAdmin() ? `<button class="btn btn-call btn-block" id="addPos" style="margin-top:12px">${I.plus} Add shoba / position</button>` : ''}`;
+  }
+  function openUnit(u, zone) {
+    const isNew = !u; u = u || { name: '', type: 'Department', zone, campus: (ORG.zones.find(z => z.name === zone) || {}).campus || 'Main', codes: [], nazm: false, nazim: '', phone: '', notes: '', programs: '' };
+    if (!isNew && !canEditUnit(u)) {
+      return sheet(`<h3>${esc(u.name)}</h3><div class="subt">${esc(u.type)} · ${esc(u.zone)}</div><dl class="kv"><dt>Nazm</dt><dd>${u.nazm ? 'Yes' : 'Not yet'}</dd><dt>Nazim</dt><dd>${esc(u.nazim || '—')}</dd>${u.programs ? `<dt>Programs</dt><dd>${esc(u.programs)}</dd>` : ''}</dl>`);
+    }
+    const adm = isAdmin();
+    const s = sheet(`<h3>${isNew ? 'New unit' : esc(u.name)}</h3><div class="subt">${isNew ? 'A department or hostel in ' + esc(zone) : esc(u.type) + ' · ' + esc(u.zone)}</div>
+      ${adm ? `<div class="field"><label>Name</label><input class="input" id="un" value="${esc(u.name)}" placeholder="e.g. Civil or Iqbal Hall"></div>
+        <div class="field"><label>Type</label>${sel('ut', ['Department', 'Hostel'], u.type)}</div>
+        <div class="field"><label>Zone</label>${sel('uz', ORG.zones.map(z => z.name), u.zone)}</div>
+        <div class="field" id="codesF"><label>Registration codes (comma separated, e.g. CS, SE)</label><input class="input" id="uc" value="${esc((u.codes || []).join(', '))}" style="text-transform:uppercase"></div>
+        <div class="field" id="progF"><label>Degree programs</label><input class="input" id="upg" value="${esc(u.programs || '')}"></div>` : ''}
+      <label class="switch"><input type="checkbox" id="unz" ${u.nazm ? 'checked' : ''}> <span>Nazm is in place here</span></label>
+      <div class="field"><label>Nazim (name)</label><input class="input" id="unm" value="${esc(u.nazim || '')}" placeholder="Leave empty if not assigned"></div>
+      <div class="field"><label>Nazim phone</label><input class="input" id="unp" inputmode="tel" value="${esc(u.phone || '')}"></div>
+      <div class="field"><label>Notes</label><textarea class="input" id="uno" placeholder="e.g. Study circle every Thursday">${esc(u.notes || '')}</textarea></div>
+      <button class="btn btn-navy btn-block" id="us">Save</button>
+      ${adm && !isNew ? `<button class="btn btn-rm btn-block" style="margin-top:10px" id="ud">${I.trash} Delete unit</button>` : ''}`);
+    const ut = s.querySelector('#ut'); const sync = () => { if (!ut) return; const h = ut.value === 'Hostel'; s.querySelector('#codesF').style.display = h ? 'none' : ''; s.querySelector('#progF').style.display = h ? 'none' : ''; }; if (ut) { ut.onchange = sync; sync(); }
+    s.querySelector('#unm').oninput = e => { if (e.target.value.trim()) s.querySelector('#unz').checked = true; };
+    s.querySelector('#us').onclick = async () => {
+      const v = id => { const el = s.querySelector('#' + id); return el ? el.value : undefined; };
+      const body = { original: isNew ? '' : u.name, name: v('un') !== undefined ? v('un') : u.name, type: v('ut') || u.type, zone: v('uz') || u.zone, codes: v('uc') !== undefined ? v('uc') : u.codes.join(','),
+        programs: v('upg') !== undefined ? v('upg') : u.programs, nazm: s.querySelector('#unz').checked, nazim: v('unm'), phone: v('unp'), notes: v('uno') };
+      body.campus = (ORG.zones.find(z => z.name === body.zone) || {}).campus || 'Main';
+      try { await api('saveUnit', { unit: body }); s.remove(); toast('Saved'); S.meta = null; renderStructure(); } catch (e) { toast(e.message); }
+    };
+    const ud = s.querySelector('#ud'); if (ud) ud.onclick = async () => {
+      if (!window.confirm('Delete ' + u.name + '?')) return;
+      try { await api('deleteUnit', { name: u.name }); s.remove(); toast('Deleted'); S.meta = null; renderStructure(); } catch (e) { toast(e.message); }
+    };
+  }
+  function openZoneEdit(z) {
+    if (!isAdmin()) return;
+    const isNew = !z; z = z || { name: '', active: true, campus: 'Main', type: 'Departments', nazim: '', phone: '' };
+    const s = sheet(`<h3>${isNew ? 'New zone' : 'Edit zone'}</h3><div class="subt">${isNew ? 'Add a zone, then add its units.' : 'Renaming updates units, accounts, members and requests too.'}</div>
+      <div class="field"><label>Zone name</label><input class="input" id="zn" value="${esc(z.name)}" placeholder="e.g. Hostel Zone"></div>
+      <div class="field"><label>Campus</label>${sel('zc', [['Main', 'Main Campus'], ['KSK', 'KSK (New) Campus']], z.campus)}</div>
+      <div class="field"><label>Zone made up of</label>${sel('zt', [['Departments', 'Departments'], ['Hostels', 'Hostels'], ['Campus', 'Whole campus (departments + hostels)']], z.type)}</div>
+      <div class="field"><label>Nazim Zone</label><input class="input" id="zz" value="${esc(z.nazim)}"></div>
+      <div class="field"><label>Nazim phone</label><input class="input" id="zp" inputmode="tel" value="${esc(z.phone)}"></div>
+      ${isNew ? '' : `<label class="switch"><input type="checkbox" id="za" ${z.active ? 'checked' : ''}> <span>Active</span></label>`}
       <button class="btn btn-navy btn-block" id="zs">Save</button>`);
     s.querySelector('#zs').onclick = async () => {
-      try { await api('saveZone', { original: name || '', name: s.querySelector('#zn').value, active: name ? s.querySelector('#za').checked : true }); s.remove(); toast('Saved'); renderZones(); }
-      catch (e) { toast(e.message); }
+      const body = { original: z.name, name: s.querySelector('#zn').value, campus: s.querySelector('#zc').value, type: s.querySelector('#zt').value, nazim: s.querySelector('#zz').value, phone: s.querySelector('#zp').value, active: isNew ? true : s.querySelector('#za').checked };
+      try { await api('saveZone', { zone: body }); s.remove(); toast('Saved'); S.meta = null; renderStructure(); } catch (e) { toast(e.message); }
     };
   }
-  function openDept(d, zone) {
-    const m = S.meta; d = d || { code: '', name: '', zone: zone };
-    const s = sheet(`<h3>${d.code ? 'Edit department' : 'New department'}</h3><div class="subt">The code must match registration numbers, e.g. EE for 2025-EE-41.</div>
-      <div class="field"><label>Code</label><input class="input" id="dc" value="${esc(d.code)}" ${d.code ? 'readonly' : ''} style="text-transform:uppercase" placeholder="e.g. EE"></div>
-      <div class="field"><label>Department name</label><input class="input" id="dn" value="${esc(d.name)}" placeholder="e.g. Electrical Engineering"></div>
-      <div class="field"><label>Zone</label><select class="input" id="dz">${m.allZones.map(z => `<option ${z === d.zone ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>
-      <button class="btn btn-navy btn-block" id="ds">Save</button>
-      ${d.code ? `<button class="btn btn-rm btn-block" style="margin-top:10px" id="dd">${I.trash} Delete department</button>` : ''}`);
-    s.querySelector('#ds').onclick = async () => {
-      try { await api('saveDept', { code: s.querySelector('#dc').value, name: s.querySelector('#dn').value, zone: s.querySelector('#dz').value }); s.remove(); toast('Saved'); renderZones(); }
+  function openPosition(p) {
+    if (!isAdmin()) { if (p) sheet(`<h3>${esc(p.position)}</h3><dl class="kv"><dt>Name</dt><dd>${esc(p.name || '—')}</dd>${p.notes ? `<dt>Looks after</dt><dd>${esc(p.notes)}</dd>` : ''}</dl>`); return; }
+    const isNew = !p; p = p || { position: '', level: 'Shoba', name: '', phone: '', notes: '' };
+    const s = sheet(`<h3>${isNew ? 'New shoba / position' : esc(p.position)}</h3><div class="subt">One person can hold several responsibilities.</div>
+      <div class="field"><label>Position / Shoba</label><input class="input" id="pp" value="${esc(p.position)}" placeholder="e.g. Finance"></div>
+      <div class="field"><label>Level</label>${sel('pl', [['Jamia', 'Jamia level (Nazim, Motamid)'], ['Shoba', 'Shoba (department)']], p.level)}</div>
+      <div class="field"><label>Name</label><input class="input" id="pn" value="${esc(p.name)}"></div>
+      <div class="field"><label>Phone</label><input class="input" id="pph" inputmode="tel" value="${esc(p.phone)}"></div>
+      <div class="field"><label>Looks after</label><input class="input" id="pno" value="${esc(p.notes)}" placeholder="e.g. Tanzeem sazi, afrad sazi"></div>
+      <button class="btn btn-navy btn-block" id="ps">Save</button>
+      ${isNew ? '' : `<button class="btn btn-rm btn-block" style="margin-top:10px" id="pd">${I.trash} Delete</button>`}`);
+    s.querySelector('#ps').onclick = async () => {
+      try { await api('savePosition', { pos: { original: p.position, position: s.querySelector('#pp').value, level: s.querySelector('#pl').value, name: s.querySelector('#pn').value, phone: s.querySelector('#pph').value, notes: s.querySelector('#pno').value } }); s.remove(); toast('Saved'); renderStructure(); }
       catch (e) { toast(e.message); }
     };
-    const dd = s.querySelector('#dd'); if (dd) dd.onclick = async () => {
-      if (!window.confirm('Delete department ' + d.code + '? New applicants with this code will go to Others.')) return;
-      try { await api('deleteDept', { code: d.code }); s.remove(); toast('Deleted'); renderZones(); } catch (e) { toast(e.message); }
+    const pd = s.querySelector('#pd'); if (pd) pd.onclick = async () => { if (!window.confirm('Delete ' + p.position + '?')) return; try { await api('deletePosition', { position: p.position }); s.remove(); renderStructure(); } catch (e) { toast(e.message); } };
+  }
+
+  // ---------- tanzeem ----------
+  const TZ = { members: [], nisaab: [], level: 'all', status: 'Active', zone: 'all', q: '', flag: '' };
+  async function renderTanzeem() {
+    if (!hasPerm('tanzeem')) { location.hash = '#/app'; return; }
+    shell('Tanzeem', isAdmin() ? 'All zones' : S.user.zone, '<div class="spinner"></div>', '#/app');
+    try { const [j] = await Promise.all([api('members'), loadMeta()]); TZ.members = j.members || []; TZ.nisaab = j.nisaab || []; } catch (e) { toast(e.message); }
+    drawTanzeem();
+  }
+  const nextLevel = l => LEVELS[LEVELS.indexOf(l) + 1] || '';
+  function bookProgress(m) {
+    const nl = nextLevel(m.level); if (!nl) return null;
+    const req = TZ.nisaab.filter(n => n.stage === nl); if (!req.length) return null;
+    const done = req.filter(n => m.books.indexOf(n.title) >= 0).length;
+    return { next: nl, done, total: req.length };
+  }
+  const stale = m => m.status === 'Active' && (!m.lastContact || Date.now() - new Date(m.lastContact).getTime() > 30 * 86400000);
+  function drawTanzeem() {
+    const all = TZ.members;
+    const act = all.filter(m => m.status === 'Active');
+    const zones = [...new Set(all.map(m => m.zone).filter(Boolean))];
+    const list = all.filter(m => {
+      if (TZ.status !== 'all' && m.status !== TZ.status) return false;
+      if (TZ.level !== 'all' && m.level !== TZ.level) return false;
+      if (TZ.zone !== 'all' && m.zone !== TZ.zone) return false;
+      if (TZ.flag === 'stale' && !stale(m)) return false;
+      if (TZ.q && ![m.name, m.phone, m.reg, m.dept, m.hostel, m.resp].join(' ').toLowerCase().includes(TZ.q.toLowerCase())) return false;
+      return true;
+    }).sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level) || a.name.localeCompare(b.name));
+    const main = document.querySelector('.main');
+    main.innerHTML = `
+      <div class="kpis">${LEVELS.slice().reverse().map(l => `<button class="kpi lvk ${TZ.level === l ? 'sel' : ''}" data-lv="${l}"><b>${act.filter(m => m.level === l).length}</b><span>${LEVEL_PLURAL[l]}</span></button>`).join('')}</div>
+      <div class="toolbar">
+        <div class="search">${I.search}<input class="input" id="tq" placeholder="Search name, phone, department" value="${esc(TZ.q)}"></div>
+        <button class="btn btn-blue" id="addM">${I.plus} Add</button>
+      </div>
+      <div class="chips">
+        <button class="chip ${TZ.level === 'all' && !TZ.flag ? 'on' : ''}" data-lv="all">Everyone</button>
+        <button class="chip ${TZ.flag === 'stale' ? 'on' : ''}" data-flag="stale">No contact in 30 days<span class="n">${act.filter(stale).length}</span></button>
+        ${['Active', 'Inactive', 'Graduated', 'Left', 'all'].map(st => `<button class="chip ${TZ.status === st ? 'on' : ''}" data-st="${st}">${st === 'all' ? 'Any status' : st}</button>`).join('')}
+      </div>
+      ${isAdmin() && zones.length > 1 ? `<div class="chips">${['all', ...zones].map(z => `<button class="chip ${TZ.zone === z ? 'on' : ''}" data-z="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}</button>`).join('')}</div>` : ''}
+      ${isAdmin() ? `<div class="toolbar" style="margin-top:-4px"><button class="linkbtn" id="nis">${I.book} Syllabus (Nisaab) — ${TZ.nisaab.length ? TZ.nisaab.length + ' books' : 'not added yet'}</button></div>` : ''}
+      <div class="list">${list.length ? list.map(memberCard).join('') : `<div class="empty">${I.users}<div>${all.length ? 'No one matches this filter' : 'No members added yet. Tap “Add” to add Karkunan, Rufaqa, Umeedwaran and Arkan — or add a membership request to Tanzeem from its Update screen.'}</div></div>`}</div>`;
+    main.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { TZ.level = TZ.level === b.dataset.lv ? 'all' : b.dataset.lv; TZ.flag = ''; drawTanzeem(); });
+    main.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { TZ.status = b.dataset.st; drawTanzeem(); });
+    main.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { TZ.zone = b.dataset.z; drawTanzeem(); });
+    main.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => { TZ.flag = TZ.flag ? '' : b.dataset.flag; drawTanzeem(); });
+    main.querySelectorAll('[data-mem]').forEach(b => b.onclick = e => { if (!e.target.closest('a')) openMember(TZ.members.find(m => m.id === b.dataset.mem)); });
+    document.getElementById('addM').onclick = () => openMember(null);
+    const nis = document.getElementById('nis'); if (nis) nis.onclick = openNisaab;
+    const q = document.getElementById('tq');
+    q.oninput = () => { TZ.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const pos = q.selectionStart; drawTanzeem(); const n = document.getElementById('tq'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
+  }
+  function memberCard(m) {
+    const bp = bookProgress(m), st = stale(m);
+    return `<div class="acard mcard ${st ? 'late' : ''}" data-mem="${esc(m.id)}">
+      <div class="row1"><div class="avatar ${LEVEL_CLASS[m.level]}">${esc(initials(m.name))}</div>
+        <div class="who"><b>${esc(m.name)}</b><span>${esc([m.dept, m.hostel].filter(Boolean).join(' · ') || m.zone || '')}</span></div>
+        <span class="status lvpill ${LEVEL_CLASS[m.level]}">${esc(m.level)}</span></div>
+      <div class="meta">
+        ${m.since ? `<span>${esc(m.level)} ${since(m.since) === 'today' ? 'since <i>today</i>' : 'for <i>' + esc(since(m.since)) + '</i>'}</span>` : ''}
+        <span>Last contact: <i class="${st ? 'redtxt' : ''}">${m.lastContact ? (since(m.lastContact) === 'today' ? 'today' : esc(since(m.lastContact)) + ' ago') : 'not recorded'}</i></span>
+        ${m.status !== 'Active' ? `<span><i>${esc(m.status)}</i></span>` : ''}
+        ${m.resp ? `<span>Responsibility: <i>${esc(m.resp)}</i></span>` : ''}
+      </div>
+      ${bp ? `<div class="bp"><span>Syllabus for ${esc(bp.next)}: ${bp.done}/${bp.total}</span><div class="progress"><i style="width:${pct(bp.done, bp.total)}%"></i></div></div>` : ''}
+      ${m.nextStep ? `<div class="inote">Next: ${esc(m.nextStep)}${m.nextDate ? ' · by ' + esc(fmtDate(m.nextDate)) : ''}</div>` : ''}
+      ${m.phone ? `<div class="actions"><a class="btn btn-call" href="tel:${esc(m.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(m.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a></div>` : ''}
+    </div>`;
+  }
+  function memberUnits() {
+    const units = (S.meta && S.meta.units) || [];
+    const mine = u => isAdmin() || u.zone === S.user.zone;
+    return { depts: units.filter(u => u.type === 'Department' && mine(u)), hostels: units.filter(u => u.type === 'Hostel') };
+  }
+  function openMember(m) {
+    const isNew = !m;
+    m = m || { name: '', phone: '', reg: '', level: 'Karkun', since: new Date().toISOString(), dept: '', hostel: '', resp: '', status: 'Active', books: [], nextStep: '', nextDate: '', remarks: '' };
+    const { depts, hostels } = memberUnits();
+    const grp = list => { const by = {}; list.forEach(u => (by[u.zone] = by[u.zone] || []).push(u)); return Object.keys(by).map(z => `<optgroup label="${esc(z)}">${by[z].map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('')}</optgroup>`).join(''); };
+    const li = LEVELS.indexOf(m.level);
+    const books = m.books.slice();
+    const s = sheet(`<h3>${isNew ? 'Add member' : esc(m.name)}</h3>
+      <div class="subt">${isNew ? 'Karkun, Rafiq, Umeedwar or Rukn' : esc([m.dept, m.hostel].filter(Boolean).join(' · ')) + (m.source ? ' · from ' + esc(m.source) : '')}</div>
+      ${isNew ? '' : `<div class="ladder">${LEVELS.map((l, i) => `<div class="${i < li ? 'done' : i === li ? 'cur' : ''}"><i></i><span>${l}</span></div>`).join('')}</div>
+        <div class="actions" style="margin-bottom:14px">
+          <button class="btn btn-call" data-log="contact">${I.phone} Log contact</button>
+          <button class="btn btn-wa" data-log="meeting">${I.users} Log meeting</button>
+          <button class="btn btn-upd" data-log="remark">${I.file} Remark</button>
+        </div>`}
+      <div class="field"><label>Full name</label><input class="input" id="mn" value="${esc(m.name)}"></div>
+      <div class="two"><div class="field"><label>Phone</label><input class="input" id="mp" inputmode="tel" value="${esc(m.phone)}"></div>
+        <div class="field"><label>Registration no.</label><input class="input" id="mr" value="${esc(m.reg)}" placeholder="2025-CS-12"></div></div>
+      <div class="two"><div class="field"><label>Level</label>${sel('ml', LEVELS, m.level)}</div>
+        <div class="field"><label>Level since</label><input class="input" type="date" id="ms" value="${esc(isoDay(m.since))}"></div></div>
+      ${!isNew && nextLevel(m.level) ? `<button class="linkbtn" id="promote" style="margin:-6px 0 12px">${I.star} Promote to ${nextLevel(m.level)} today</button>` : ''}
+      <div class="field"><label>Department</label><select class="input" id="md"><option value="">—</option>${grp(depts)}</select></div>
+      <div class="field"><label>Hostel (if a hostelite)</label><select class="input" id="mh"><option value="">Day scholar / not in hostel</option>${grp(hostels)}</select></div>
+      <div class="field"><label>Responsibility (any)</label><input class="input" id="mresp" value="${esc(m.resp)}" placeholder="e.g. Nazim CS Dept, Finance"></div>
+      <div class="field"><label>Status</label>${sel('mst', (S.meta && S.meta.memberStatuses) || ['Active', 'Inactive', 'Graduated', 'Left'], m.status)}</div>
+      <div id="bookBox"></div>
+      <div class="two"><div class="field"><label>Next step</label><input class="input" id="mns" value="${esc(m.nextStep)}" placeholder="e.g. Meet Nazim Ilaqa"></div>
+        <div class="field"><label>By date</label><input class="input" type="date" id="mnd" value="${esc(isoDay(m.nextDate))}"></div></div>
+      <div class="field"><label>Remarks</label><textarea class="input" id="mrm" placeholder="How is he progressing?">${esc(m.remarks)}</textarea></div>
+      <button class="btn btn-navy btn-block" id="msave">${isNew ? 'Add member' : 'Save'}</button>
+      ${isNew ? '' : `<h3 class="h-sec" style="margin-top:20px">History</h3><div id="hist"><div class="spinner"></div></div>
+        ${isAdmin() ? `<button class="btn btn-rm btn-block" style="margin-top:12px" id="mdel">${I.trash} Delete member</button>` : ''}`}`);
+    s.querySelector('#md').value = m.dept || ''; s.querySelector('#mh').value = m.hostel || '';
+    const drawBooks = () => {
+      const lv = s.querySelector('#ml').value, upto = LEVELS.indexOf(lv) + 1;
+      const stages = LEVELS.slice(1, upto + 1);
+      const items = TZ.nisaab.filter(n => stages.indexOf(n.stage) >= 0);
+      s.querySelector('#bookBox').innerHTML = items.length ? `<div class="field"><label>Syllabus completed</label>${stages.map(st => { const its = items.filter(n => n.stage === st); return its.length ? `<div class="ug">For ${st}</div><div class="opts">${its.map(n => `<button class="opt ${books.indexOf(n.title) >= 0 ? 'on' : ''}" data-book="${esc(n.title)}">${esc(n.title)}${n.kind === 'Hifz' ? ' (Hifz)' : ''}</button>`).join('')}</div>` : ''; }).join('')}</div>`
+        : (isAdmin() ? '<div class="notice">Add the syllabus (Nisaab) from the Tanzeem page to track books for each level.</div>' : '');
+      s.querySelectorAll('[data-book]').forEach(b => b.onclick = () => { const t = b.dataset.book, i = books.indexOf(t); if (i >= 0) books.splice(i, 1); else books.push(t); b.classList.toggle('on'); });
     };
+    drawBooks(); s.querySelector('#ml').onchange = drawBooks;
+    const pr = s.querySelector('#promote'); if (pr) pr.onclick = () => { s.querySelector('#ml').value = nextLevel(m.level); s.querySelector('#ms').value = isoDay(new Date()); drawBooks(); pr.textContent = 'Will be saved as ' + nextLevel(m.level) + ' from today — tap Save'; };
+    s.querySelector('#msave').onclick = async () => {
+      const b = s.querySelector('#msave'); b.disabled = true;
+      const v = id => s.querySelector('#' + id).value;
+      const data = { id: m.id || '', name: v('mn'), phone: v('mp'), reg: v('mr'), level: v('ml'), since: v('ms'), dept: v('md'), hostel: v('mh'), resp: v('mresp'), status: v('mst'), books, nextStep: v('mns'), nextDate: v('mnd'), remarks: v('mrm') };
+      try { await api('saveMember', { member: data }); s.remove(); toast(isNew ? 'Member added' : 'Saved'); renderTanzeem(); } catch (e) { toast(e.message); b.disabled = false; }
+    };
+    s.querySelectorAll('[data-log]').forEach(b => b.onclick = async () => {
+      const type = b.dataset.log;
+      let detail = '';
+      if (type === 'remark') { detail = window.prompt('Remark for ' + m.name); if (!detail) return; }
+      else { detail = window.prompt(type === 'contact' ? 'What was discussed? (optional)' : 'Meeting note (optional)', '') || ''; }
+      try { await api('logMember', { id: m.id, type, detail }); toast('Saved'); m.lastContact = type !== 'remark' ? new Date().toISOString() : m.lastContact; if (type === 'remark') { m.remarks = detail; s.querySelector('#mrm').value = detail; } loadHist(); } catch (e) { toast(e.message); }
+    });
+    const md = s.querySelector('#mdel'); if (md) md.onclick = async () => { if (!window.confirm('Delete ' + m.name + ' permanently? To keep the record, set status to “Left” instead.')) return; try { await api('deleteMember', { id: m.id }); s.remove(); renderTanzeem(); } catch (e) { toast(e.message); } };
+    const loadHist = async () => {
+      const h = s.querySelector('#hist'); if (!h) return;
+      try {
+        const j = await api('memberHistory', { id: m.id });
+        h.innerHTML = (j.history || []).length ? `<div class="tl">${j.history.map(x => `<div class="tli t-${esc(x.type)}"><b>${esc(x.detail)}</b><small>${esc(fmtDate(x.time))} · ${esc(x.by)}</small></div>`).join('')}</div>` : '<div class="hint">No history yet.</div>';
+      } catch (e) { h.innerHTML = ''; }
+    };
+    if (!isNew) loadHist();
+  }
+  function openNisaab() {
+    const block = st => TZ.nisaab.filter(n => n.stage === st).map(n => n.title + (n.kind === 'Hifz' ? ' (Hifz)' : '')).join('\n');
+    const s = sheet(`<h3>Syllabus (Nisaab)</h3><div class="subt">One book per line. Add “(Hifz)” at the end for memorisation. These are the books a person completes to reach each level.</div>
+      ${LEVELS.slice(1).map(st => `<div class="field"><label>To become ${st}</label><textarea class="input" id="ns-${st}" style="min-height:110px" placeholder="Book title">${esc(block(st))}</textarea></div>`).join('')}
+      <button class="btn btn-navy btn-block" id="nsave">Save syllabus</button>`);
+    s.querySelector('#nsave').onclick = async () => {
+      const list = [];
+      LEVELS.slice(1).forEach(st => s.querySelector('#ns-' + st).value.split('\n').map(x => x.trim()).filter(Boolean).forEach(line => {
+        const h = /\(hifz\)\s*$/i.test(line); list.push({ stage: st, title: line.replace(/\(hifz\)\s*$/i, '').trim(), kind: h ? 'Hifz' : 'Reading' });
+      }));
+      try { await api('saveNisaab', { list }); s.remove(); toast('Syllabus saved'); renderTanzeem(); } catch (e) { toast(e.message); }
+    };
+  }
+
+  // ---------- monthly report ----------
+  const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const defaultMonth = () => { const d = new Date(); if (d.getDate() <= 10) d.setMonth(d.getMonth() - 1); return monthKey(d); };
+  const monthName = k => { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); };
+  const RS_CLASS = { Submitted: 'st-good', Draft: 'st-new', 'Not started': 'st-late', New: 'st-late' };
+  async function renderReports() {
+    if (!hasPerm('reports')) { location.hash = '#/app'; return; }
+    const parts = route().split('/');
+    if (parts[3]) return renderReportForm(decodeURIComponent(parts[3]), parts[4] || defaultMonth());
+    if (!isAdmin()) { location.hash = '#/app/report/' + encodeURIComponent(S.user.zone) + '/' + defaultMonth(); return; }
+    S.repMonth = S.repMonth || defaultMonth();
+    shell('Monthly Reports', 'Jaiza-e-Karkardagi', '<div class="spinner"></div>', '#/app');
+    let j = { items: [], history: [] };
+    try { j = await api('reports', { month: S.repMonth }); } catch (e) { toast(e.message); }
+    const main = document.querySelector('.main');
+    const done = j.items.filter(i => i.status === 'Submitted').length;
+    main.innerHTML = `
+      <div class="toolbar"><input class="input" type="month" id="rm" value="${esc(S.repMonth)}" style="max-width:220px"><div class="greet" style="margin:0;font-size:15px">${done}/${j.items.length} submitted</div></div>
+      <div class="list">${j.items.map(i => `<a class="acard" style="display:block" href="#/app/report/${encodeURIComponent(i.zone)}/${S.repMonth}">
+        <div class="row1"><div class="who"><b>${esc(i.zone)}</b><span>${i.submittedAt ? 'Submitted ' + esc(fmtDate(i.submittedAt)) + ' by ' + esc(i.submittedBy) : i.updatedAt ? 'Last saved ' + esc(ago(i.updatedAt)) : 'Not started yet'}</span></div>
+        <span class="status ${RS_CLASS[i.status] || 'st-closed'}">${esc(i.status)}</span></div></a>`).join('')}</div>`;
+    document.getElementById('rm').onchange = e => { S.repMonth = e.target.value; renderReports(); };
+  }
+  const RF = {
+    manpower: { title: 'Manpower (Afradi Quwwat)', rows: [['arkan', 'Arkan'], ['umeedwaran', 'Umeedwaran'], ['rufaqa', 'Rufaqa'], ['karkunan', 'Karkunan']], cols: [['start', 'At start'], ['add', 'Added'], ['less', 'Decrease'], ['end', 'At end'], ['target', 'Monthly target']] },
+    halqa: { title: 'Halqa-jaat (Circles)', rows: [['baqaida', 'Baqaida'], ['zaili', 'Zaili'], ['rabita', 'Rabita']], cols: [['count', 'Count'], ['add', 'Added'], ['less', 'Decrease'], ['end', 'At end'], ['active', 'Active']] },
+    programs: { title: 'Planned activities', rows: [['ijtimaRufaqa', 'Ijtima-e-Rufaqa'], ['studyCircle', 'Study circle'], ['ijtimaKarkunan', 'Ijtima-e-Karkunan'], ['darsQuran', 'Dars-e-Quran']], cols: [['planned', 'Planned'], ['held', 'Held'], ['attendance', 'Avg. attendance']] }
+  };
+  const RL = {
+    other: ['Other activities', [['dawatiWufood', 'Dawati wufood'], ['rawabitParty', 'Rawabit party'], ['shabBedari', 'Shab bedari'], ['nizamSalat', 'Nizam-us-Salat'], ['otherActivity', 'Any other activity']], 'text'],
+    dawat: ['Outreach (Tausee-e-Dawat)', [['rawabitPlanned', 'Rawabit — planned'], ['rawabitCurrent', 'Rawabit — current'], ['rawabitMeetings', 'Rawabit — meetings'], ['studentMeetings', 'General students — meetings'], ['literature', 'Literature distributed']], 'number'],
+    baitulmaal: ['Bait-ul-Maal', [['income', 'Income'], ['expense', 'Expense'], ['prevBalance', 'Previous balance / deficit'], ['balance', 'Current balance / deficit']], 'number'],
+    library: ['Library', [['libraries', 'Number of libraries'], ['books', 'Total books'], ['added', 'Books added'], ['removed', 'Books removed'], ['issued', 'Books issued']], 'number'],
+    diary: ['Roz-o-Shab Diary', [['umeedwaran', 'Umeedwaran who fill it'], ['rufaqa', 'Rufaqa who fill it']], 'number']
+  };
+  async function renderReportForm(zone, month) {
+    shell('Monthly Report', zone + ' · ' + monthName(month), '<div class="spinner"></div>', isAdmin() ? '#/app/report' : '#/app');
+    let j;
+    try { j = await api('getReport', { zone, month }); } catch (e) { toast(e.message); return; }
+    const r = j.report, d = r.data || {}, sg = j.suggested || { manpower: {} }, ro = !j.canEdit;
+    const g = (sec, k, c) => d[sec] && d[sec][k] && d[sec][k][c] !== undefined ? d[sec][k][c] : '';
+    const gl = (sec, k) => d[sec] && d[sec][k] !== undefined ? d[sec][k] : '';
+    const main = document.querySelector('.main');
+    main.innerHTML = `
+      <div class="toolbar"><input class="input" type="month" id="rmon" value="${esc(month)}" style="max-width:220px"><span class="status ${RS_CLASS[r.status] || 'st-closed'}">${esc(r.status === 'New' ? 'Not started' : r.status)}</span></div>
+      ${r.comment ? `<div class="notice"><b>Nazim-e-Jamia:</b> ${esc(r.comment)}</div>` : ''}
+      ${ro && r.status === 'Submitted' ? '<div class="notice">This report has been submitted. Ask Nazim-e-Jamia to reopen it if a change is needed.</div>' : ''}
+      ${Object.keys(RF).map(sec => { const f = RF[sec]; return `<h3 class="h-sec">${f.title}</h3>
+        ${sec === 'manpower' ? '<div class="hint" style="margin:-4px 2px 8px">“At end” is filled from the Tanzeem record; “At start” from last month’s report. Change them if needed.</div>' : ''}
+        <div class="rt-wrap"><table class="rt"><tr><th></th>${f.cols.map(c => `<th>${c[1]}</th>`).join('')}</tr>
+        ${f.rows.map(([k, l]) => `<tr><td>${l}</td>${f.cols.map(([c]) => `<td><input inputmode="numeric" data-s="${sec}" data-k="${k}" data-c="${c}" value="${esc(g(sec, k, c))}" ${ro ? 'disabled' : ''}>${sec === 'manpower' && c === 'end' && sg.manpower[k] && String(sg.manpower[k].end) !== String(g(sec, k, c)) ? `<small class="sug" data-fill="${k}">${sg.manpower[k].end} in record</small>` : ''}</td>`).join('')}</tr>`).join('')}
+        </table></div>`; }).join('')}
+      ${Object.keys(RL).map(sec => { const [t, fields, type] = RL[sec]; return `<h3 class="h-sec">${t}</h3><div class="acard rgrid">${fields.map(([k, l]) => `<div class="field"><label>${l}</label><input class="input" ${type === 'number' ? 'inputmode="numeric"' : ''} data-s="${sec}" data-k="${k}" value="${esc(gl(sec, k))}" ${ro ? 'disabled' : ''}></div>`).join('')}</div>`; }).join('')}
+      <h3 class="h-sec">Comments (Tabsira)</h3>
+      <textarea class="input" id="rcomm" ${ro ? 'disabled' : ''} placeholder="Overall review of the month, problems, plans">${esc(d.comments || '')}</textarea>
+      ${!ro ? `<div class="actions" style="margin-top:14px"><button class="btn btn-call" id="rsave">Save draft</button><button class="btn btn-navy" id="rsub">${I.check} Submit report</button></div>` : ''}
+      ${isAdmin() ? `<h3 class="h-sec">Nazim-e-Jamia's note</h3><textarea class="input" id="radm" placeholder="Feedback for the zone">${esc(r.comment || '')}</textarea>
+        <div class="actions" style="margin-top:10px"><button class="btn btn-call" id="rnote">Save note</button>${r.status === 'Submitted' ? '<button class="btn btn-rm" id="rreopen">Reopen for changes</button>' : ''}</div>` : ''}`;
+    document.getElementById('rmon').onchange = e => { location.hash = '#/app/report/' + encodeURIComponent(zone) + '/' + e.target.value; };
+    main.querySelectorAll('[data-fill]').forEach(x => x.onclick = () => { const k = x.dataset.fill; main.querySelector(`[data-s="manpower"][data-k="${k}"][data-c="end"]`).value = sg.manpower[k].end; x.remove(); });
+    const bm = k => main.querySelector(`[data-s="baitulmaal"][data-k="${k}"]`);
+    ['income', 'expense', 'prevBalance'].forEach(k => { const el = bm(k); if (el) el.addEventListener('input', () => { const n = x => Number(bm(x).value) || 0; bm('balance').value = n('prevBalance') + n('income') - n('expense'); }); });
+    const collect = () => {
+      const data = { comments: document.getElementById('rcomm').value };
+      main.querySelectorAll('[data-s]').forEach(el => {
+        const s = el.dataset.s, k = el.dataset.k, c = el.dataset.c;
+        data[s] = data[s] || {};
+        if (c) { data[s][k] = data[s][k] || {}; data[s][k][c] = el.value.trim(); } else data[s][k] = el.value.trim();
+      });
+      return data;
+    };
+    const save = async submit => {
+      if (submit && !window.confirm('Submit the ' + monthName(month) + ' report for ' + zone + '? You will not be able to change it after submitting.')) return;
+      try { await api('saveReport', { zone, month, data: collect(), submit }); toast(submit ? 'Report submitted' : 'Draft saved'); renderReportForm(zone, month); } catch (e) { toast(e.message); }
+    };
+    const rs = document.getElementById('rsave'); if (rs) rs.onclick = () => save(false);
+    const rb = document.getElementById('rsub'); if (rb) rb.onclick = () => save(true);
+    const rn = document.getElementById('rnote'); if (rn) rn.onclick = async () => { try { await api('saveReport', { zone, month, comment: document.getElementById('radm').value }); toast('Note saved'); } catch (e) { toast(e.message); } };
+    const rr = document.getElementById('rreopen'); if (rr) rr.onclick = async () => { try { await api('saveReport', { zone, month, reopen: true, comment: document.getElementById('radm').value }); toast('Reopened'); renderReportForm(zone, month); } catch (e) { toast(e.message); } };
+  }
+
+  // ---------- progress ----------
+  async function renderProgress() {
+    if (!(isAdmin() || S.user.role === 'zone')) { location.hash = '#/app'; return; }
+    shell('Progress', isAdmin() ? 'All zones' : S.user.zone, '<div class="spinner"></div>', '#/app');
+    let P = { zones: [] };
+    try { P = await api('progress'); if (hasPerm('requests')) await fetchList(); } catch (e) { toast(e.message); }
+    const Z = P.zones;
+    const sum = f => Z.reduce((s, z) => s + f(z), 0);
+    const units = sum(z => z.units.total), nazm = sum(z => z.units.nazm);
+    const lateList = S.items.filter(isLate).slice(0, 6);
+    const repCls = s => RS_CLASS[s] || 'st-closed';
+    const main = document.querySelector('.main');
+    main.innerHTML = `
+      <div class="kpis">
+        <div class="kpi blue"><b>${pct(nazm, units)}%</b><span>Units with nazm</span></div>
+        <div class="kpi green"><b>${sum(z => z.members.newIn30)}</b><span>New members (30 days)</span></div>
+        <div class="kpi"><b>${sum(z => z.members.promotedIn30)}</b><span>Promotions (30 days)</span></div>
+        <div class="kpi red"><b>${sum(z => z.members.noContact30)}</b><span>No contact in 30 days</span></div>
+      </div>
+      <details class="acard how"><summary>How progress is measured</summary>
+        <ul>
+          <li><b>Coverage</b> — share of departments and hostels where nazm is in place.</li>
+          <li><b>Growth</b> — new Karkunan and promotions to Rafiq, Umeedwar and Rukn.</li>
+          <li><b>Care</b> — every active member contacted at least once a month.</li>
+          <li><b>Follow-up</b> — membership requests contacted, and how fast.</li>
+          <li><b>Programs</b> — planned vs. held from the monthly report.</li>
+          <li><b>Discipline</b> — monthly report submitted on time.</li>
+        </ul></details>
+      ${Z.map(z => { const lv = z.members.levels; return `<div class="acard pz">
+        <div class="row1"><div class="who"><b>${esc(z.zone)}</b><span>${z.units.nazm}/${z.units.total} units with nazm · ${z.members.active} active members</span></div>
+          <span class="status ${repCls(z.reports.lastMonth)}" title="${esc(monthName(z.reports.lastMonthKey))} report">${esc(monthName(z.reports.lastMonthKey).split(' ')[0])}: ${esc(z.reports.lastMonth)}</span></div>
+        <div class="progress"><i style="width:${pct(z.units.nazm, z.units.total)}%"></i></div>
+        <div class="pgrid">
+          ${LEVELS.slice().reverse().map(l => `<div><b class="${LEVEL_CLASS[l]}t">${lv[l]}</b><span>${LEVEL_PLURAL[l]}</span></div>`).join('')}
+          <div><b class="greent">+${z.members.newIn30}</b><span>New (30d)</span></div>
+          <div><b>${z.members.promotedIn30}</b><span>Promoted (30d)</span></div>
+          <div><b class="${z.members.noContact30 ? 'redt' : ''}">${z.members.noContact30}</b><span>Not contacted</span></div>
+          <div><b>${z.requests.total ? pct(z.requests.contacted, z.requests.total) + '%' : '—'}</b><span>Requests contacted</span></div>
+          <div><b>${z.requests.avgFirstContactH === null ? '—' : z.requests.avgFirstContactH < 48 ? z.requests.avgFirstContactH + 'h' : Math.round(z.requests.avgFirstContactH / 24) + 'd'}</b><span>Avg. first contact</span></div>
+          <div><b class="${z.requests.overdue ? 'redt' : ''}">${z.requests.overdue}</b><span>Overdue requests</span></div>
+          <div><b>${z.programs ? z.programs.held + '/' + z.programs.planned : '—'}</b><span>Programs held</span></div>
+          <div><b>${z.members.inactive}</b><span>Inactive</span></div>
+        </div>
+        ${z.units.missing.length ? `<div class="miss"><span>No nazm yet:</span> ${z.units.missing.map(n => `<i>${esc(n.replace(' (KSK)', ''))}</i>`).join('')}</div>` : ''}
+      </div>`; }).join('')}
+      ${lateList.length ? `<h3 class="h-sec">Oldest uncontacted requests</h3><div class="list">${lateList.map(card).join('')}</div>` : ''}`;
+    bindCards(main);
   }
 
   // ---------- boot ----------
