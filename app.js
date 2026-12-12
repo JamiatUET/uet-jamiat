@@ -101,7 +101,7 @@
   async function loadSite() {
     try {
       const j = await api('site');
-      S.site = { config: j.config || {}, activities: j.activities || [], gallery: j.gallery || [] };
+      S.site = { config: j.config || {}, activities: j.activities || [], gallery: j.gallery || [], feed: j.feed || [] };
       localStorage.setItem('uj_site', JSON.stringify(S.site));
     } catch (e) { }
     initPush();
@@ -137,7 +137,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderMedia }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -233,6 +233,8 @@
       <h2 class="h2">Moments from campus</h2>
       <div class="gallery" style="margin-top:22px">${gal.map((g, i) => `<figure data-g="${i}"><img loading="lazy" src="${esc(imgUrl(g.imageurl))}" alt="${esc(g.caption || 'Jamiat UET')}">${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('')}</div>
     </div></section>` : ''}
+
+    ${feedSection()}
 
     <section class="block" style="padding-top:0"><div class="wrap">
       <div class="join-band"><div><h3>Ready to join?</h3><p>The membership form takes about 2 minutes. Our team will reach out to you on WhatsApp within 48 hours.</p></div>
@@ -392,9 +394,10 @@
         <a class="tile" href="#/app/structure"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.sitemap}</div><div><b>Our Structure</b><small>Hierarchy & where we are</small></div></a>
         ${isAdmin() || S.user.role === 'zone' ? `<a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>${isAdmin() ? 'Zone by zone' : 'Your zone'}</small></div></a>` : ''}
         ${hasPerm('reports') && (isAdmin() || S.user.role === 'zone') ? `<a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>` : ''}
+        ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants → Tanzeem</small></div></a>` : ''}
         ${canManageUsers() ? `<a class="tile" href="#/app/accounts"><div class="ic" style="background:#e7f6fd;color:var(--ink-3)">${I.key}</div><div><b>Accounts</b><small>${isAdmin() ? 'Users, roles & access' : 'Your zone team'}</small></div></a>` : ''}
         <div class="tile soon"><div class="ic" style="background:#eef1f6;color:var(--muted)">${I.wallet}</div><span class="badge soon">Soon</span><div><b>Finance</b><small>Bait-ul-Maal</small></div></div>
-        <div class="tile soon"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><span class="badge soon">Soon</span><div><b>Media</b><small>Posts & pages</small></div></div>
+        <a class="tile" href="#/app/media"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><div><b>Media</b><small>${hasPerm('media') ? 'Website feed, pages, coverage' : 'Request coverage'}</small></div></a>
       </div>`;
     const pb = document.getElementById('pushBtn'); if (pb) pb.onclick = askPush;
   }
@@ -730,6 +733,8 @@
     main.querySelectorAll('[data-zedit]').forEach(b => b.onclick = e => { e.stopPropagation(); openZoneEdit(ORG.zones.find(z => z.name === b.dataset.zedit)); });
     main.querySelectorAll('[data-uadd]').forEach(b => b.onclick = e => { e.stopPropagation(); openUnit(null, b.dataset.uadd); });
     main.querySelectorAll('[data-pos]').forEach(b => b.onclick = () => openPosition(ORG.positions.find(p => p.position === b.dataset.pos)));
+    main.querySelectorAll('[data-girls]').forEach(x => x.onclick = () => { S.section = 'girls'; });
+    main.querySelectorAll('[data-gev]').forEach(x => x.onclick = () => { EV.tab = 'people'; EV.zone = 'Girls'; });
     ['addPos', 'addPos2'].forEach(id => { const ap = document.getElementById(id); if (ap) ap.onclick = () => openPosition(null); });
     const az = document.getElementById('addZone'); if (az) az.onclick = () => openZoneEdit(null);
     const sc = main.querySelector('.org-scroll'); if (sc) sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
@@ -750,6 +755,13 @@
       ${isAdmin() ? `<button class="uadd" data-uadd="${esc(z.name)}">${I.plus} Add unit</button>` : ''}
     </div>`;
   }
+  function girlsBox() {
+    const g = ORG.girls;
+    return `<div class="onode zone girls"><div class="zh"><b>Girls Zone</b><small>Visible only to Nazim-e-Jamia</small></div>
+      <a class="urow" href="#/app/joining" data-girls="1"><i class="dot"></i><span class="un">Membership requests</span><span class="mc">${g.requests}</span></a>
+      <a class="urow" href="#/app/events" data-gev="1"><i class="dot"></i><span class="un">Event participants</span><span class="mc">${g.events}</span></a>
+      <div class="zcov" style="padding-top:8px">Handed over to the sisters' organisation — not assigned to any block.</div></div>`;
+  }
   function chartHtml(jamia, shoba, zones) {
     const campuses = ['Main', 'KSK'].map(c => [c, zones.filter(z => (z.campus || 'Main') === c)]).filter(c => c[1].length);
     return `<div class="org-scroll"><ul class="tree"><li>
@@ -757,12 +769,13 @@
       <ul>
         <li><div class="onode mid">Shoba-jaat</div><ul><li><div class="onode shoba">${shoba.map(p => `<div class="srow" data-pos="${esc(p.position)}"><b>${esc(p.position)}</b><small>${esc(p.name || 'Not assigned')}</small></div>`).join('')}${isAdmin() ? `<button class="uadd" id="addPos2">${I.plus} Add shoba</button>` : ''}</div></li></ul></li>
         ${campuses.map(([c, zs]) => `<li><div class="onode mid">${c === 'KSK' ? 'KSK (New) Campus' : 'Main Campus'}</div><ul>${zs.map(z => `<li>${zoneBox(z)}</li>`).join('')}</ul></li>`).join('')}
+        ${ORG.girls ? `<li><div class="onode mid">Girls</div><ul><li>${girlsBox()}</li></ul></li>` : ''}
       </ul></li></ul></div>
       <div class="hint">Swipe sideways to see the whole chart.</div>`;
   }
   function listHtml(jamia, shoba, zones) {
     return `<div class="acard" style="margin-bottom:12px"><b>Jamiat UET</b><div class="poslist">${jamia.concat(shoba).map(posLine).join('')}</div></div>
-      <div class="zlist">${zones.map(zoneBox).join('')}</div>
+      <div class="zlist">${zones.map(zoneBox).join('')}${ORG.girls ? girlsBox() : ''}</div>
       ${isAdmin() ? `<button class="btn btn-call btn-block" id="addPos" style="margin-top:12px">${I.plus} Add shoba / position</button>` : ''}`;
   }
   function openUnit(u, zone) {
@@ -869,7 +882,7 @@
       <div class="chips">
         <button class="chip ${TZ.level === 'all' && !TZ.flag ? 'on' : ''}" data-lv="all">Everyone</button>
         <button class="chip ${TZ.flag === 'stale' ? 'on' : ''}" data-flag="stale">No contact in 30 days<span class="n">${act.filter(stale).length}</span></button>
-        ${['Active', 'Inactive', 'Graduated', 'Left', 'all'].map(st => `<button class="chip ${TZ.status === st ? 'on' : ''}" data-st="${st}">${st === 'all' ? 'Any status' : st}</button>`).join('')}
+        ${['Active', 'Partially Active', 'Inactive', 'Graduated', 'Left', 'all'].map(st => `<button class="chip ${TZ.status === st ? 'on' : ''}" data-st="${st}">${st === 'all' ? 'Any status' : st}</button>`).join('')}
       </div>
       ${isAdmin() && zones.length > 1 ? `<div class="chips">${['all', ...zones].map(z => `<button class="chip ${TZ.zone === z ? 'on' : ''}" data-z="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}</button>`).join('')}</div>` : ''}
       ${isAdmin() ? `<div class="toolbar" style="margin-top:-4px"><button class="linkbtn" id="nis">${I.book} Syllabus (Nisaab) — ${TZ.nisaab.length ? TZ.nisaab.length + ' books' : 'not added yet'}</button></div>` : ''}
@@ -1114,6 +1127,290 @@
       </div>`; }).join('')}
       ${lateList.length ? `<h3 class="h-sec">Oldest uncontacted requests</h3><div class="list">${lateList.map(card).join('')}</div>` : ''}`;
     bindCards(main);
+  }
+
+  // ---------- embeds (website feed) ----------
+  function embedHtml(it, compact) {
+    const u = String(it.url || '');
+    let m;
+    if ((m = u.match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]+)/))) return `<iframe class="emb ig" src="https://www.instagram.com/${m[1] === 'reels' ? 'reel' : m[1]}/${m[2]}/embed/${compact ? '' : 'captioned/'}" loading="lazy" allowtransparency="true" scrolling="no"></iframe>`;
+    if ((m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/))) return `<iframe class="emb yt" src="https://www.youtube.com/embed/${m[1]}" loading="lazy" allowfullscreen></iframe>`;
+    if (/facebook\.com|fb\.watch/.test(u)) { const vid = /\/videos?\/|\/reel\/|fb\.watch|watch\/?\?v=/.test(u); return `<iframe class="emb fb ${vid ? 'vid' : ''}" src="https://www.facebook.com/plugins/${vid ? 'video' : 'post'}.php?href=${encodeURIComponent(u)}&show_text=true&width=500" loading="lazy" scrolling="no" allowfullscreen></iframe>`; }
+    if ((m = u.match(/(activity|ugcPost|share)[:-](\d{15,})/))) return `<iframe class="emb li" src="https://www.linkedin.com/embed/feed/update/urn:li:${m[1]}:${m[2]}" loading="lazy"></iframe>`;
+    if (it.platform === 'Image' || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u) || /drive\.google\.com/.test(u)) return `<img class="emb img" loading="lazy" src="${esc(imgUrl(u))}" alt="${esc(it.caption || '')}">`;
+    return `<a class="emb link" href="${esc(u)}" target="_blank" rel="noopener">${I.ext}<span>${esc(it.caption || u)}</span></a>`;
+  }
+  function feedSection() {
+    const feed = S.site.feed || [];
+    if (!feed.length) return '';
+    return `<section class="block" id="feed" style="padding-top:0"><div class="wrap">
+      <div class="eyebrow">From our pages</div>
+      <h2 class="h2">Reels, posts & highlights</h2>
+      <div class="feed">${feed.map(f => `<figure class="fitem">${embedHtml(f)}${f.caption || f.tag ? `<figcaption>${f.tag ? `<b>${esc(f.tag)}</b> ` : ''}${esc(f.caption || '')}</figcaption>` : ''}</figure>`).join('')}</div>
+      <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-navy btn-sm" href="${esc(cfg().instagram || 'https://www.instagram.com/jamiatuet')}" target="_blank" rel="noopener">${I.ig} Instagram</a><a class="btn btn-navy btn-sm" href="${esc(cfg().facebook || 'https://www.facebook.com/UETJamiatOfficial')}" target="_blank" rel="noopener">${I.fb} Facebook</a></div>
+    </div></section>`;
+  }
+
+  // ---------- events ----------
+  const EV = { events: [], people: [], statuses: [], tab: 'events', event: 'all', status: 'all', zone: 'all', q: '', notMember: false };
+  const ST_P = { 'Not contacted': 'st-new', Contacted: 'st-contacted', Interested: 'st-contacted', Joined: 'st-good', 'Not interested': 'st-closed', 'No response': 'st-closed', 'Wrong number': 'st-closed' };
+  async function renderEvents() {
+    if (!(isAdmin() || hasPerm('requests'))) { location.hash = '#/app'; return; }
+    shell('Events', isAdmin() ? 'Participants → Tanzeem' : S.user.zone, '<div class="spinner"></div>', '#/app');
+    try { const [a, b] = await Promise.all([api('events'), api('eventPeople'), loadMeta()]); EV.events = a.events || []; EV.people = b.people || []; EV.statuses = b.statuses || []; } catch (e) { toast(e.message); }
+    drawEvents();
+  }
+  function drawEvents() {
+    const main = document.querySelector('.main');
+    main.innerHTML = `
+      <div class="toolbar">
+        <div class="seg" style="margin:0;flex:1">${[['events', 'Events'], ['people', 'People']].map(([k, l]) => `<button class="${EV.tab === k ? 'on' : ''}" data-tab="${k}">${l}<span>${k === 'events' ? EV.events.length : EV.people.length}</span></button>`).join('')}</div>
+        ${isAdmin() ? `<button class="btn btn-sm btn-blue" id="imp" style="flex:none">${I.download} Import list</button>` : ''}
+      </div>
+      <div id="evBody"></div>`;
+    main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { EV.tab = b.dataset.tab; drawEvents(); });
+    const imp = document.getElementById('imp'); if (imp) imp.onclick = openImport;
+    if (EV.tab === 'events') drawEventCards(); else drawPeople();
+  }
+  function drawEventCards() {
+    const box = document.getElementById('evBody');
+    if (!EV.events.length) { box.innerHTML = `<div class="empty">${I.star}<div>No events yet.${isAdmin() ? ' Tap “Import list” to add an Excel or Google Form sheet of participants.' : ''}</div></div>`; return; }
+    const sorted = EV.events.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    box.innerHTML = `<div class="notice">“In Tanzeem” matches participants with the Tanzeem record by registration number or phone. “Joined after” counts only people added to Tanzeem after the event — that is the real return on the event.</div>
+      <div class="list">${sorted.map(e => { const costPer = e.cost && e.joinedAfter ? Math.round(e.cost / e.joinedAfter) : 0; return `<div class="acard evc" data-ev="${esc(e.name)}">
+        <div class="row1"><div class="who"><b>${esc(e.name)}</b><span>${e.date ? esc(fmtDate(e.date)) + ' · ' : ''}${e.people} people</span></div>${isAdmin() ? `<button class="btn btn-sm btn-call" data-eedit="${esc(e.name)}">Edit</button>` : ''}</div>
+        <div class="chips" style="flex-wrap:wrap;margin:10px 0 0">${Object.keys(e.lists).map(l => `<span class="chip">${esc(l)}<span class="n">${e.lists[l]}</span></span>`).join('')}</div>
+        <div class="pgrid" style="margin-top:12px">
+          <div><b class="lv-at">${e.inTanzeem}</b><span>In Tanzeem</span></div>
+          <div><b class="greent">${e.joinedAfter}</b><span>Joined after</span></div>
+          <div><b>${e.applied}</b><span>Filled join form</span></div>
+          <div><b>${pct(e.contacted, e.people)}%</b><span>Contacted</span></div>
+          <div><b class="${e.people - e.contacted ? 'redt' : ''}">${e.people - e.contacted}</b><span>Not contacted</span></div>
+          ${isAdmin() ? `<div><b>${e.girls}</b><span>Girls</span></div>` : ''}
+          ${isAdmin() && e.cost ? `<div><b>${Math.round(e.cost / 1000)}k</b><span>Cost (PKR)</span></div><div><b>${costPer ? Math.round(costPer / 1000) + 'k' : '—'}</b><span>Cost per new member</span></div>` : ''}
+        </div>
+        <div class="progress" title="Converted to Tanzeem"><i style="width:${pct(e.inTanzeem, e.people)}%"></i></div>
+      </div>`; }).join('')}</div>`;
+    box.querySelectorAll('[data-ev]').forEach(c => c.onclick = e => { if (e.target.closest('[data-eedit]')) return; EV.event = c.dataset.ev; EV.tab = 'people'; drawEvents(); });
+    box.querySelectorAll('[data-eedit]').forEach(b => b.onclick = () => openEventEdit(EV.events.find(x => x.name === b.dataset.eedit)));
+  }
+  function evShort(n) { return n.replace(/\s*20\d\d\s*/, ' ').replace(/Engineers? Leadership Camp/i, 'ELC').trim(); }
+  function drawPeople() {
+    const box = document.getElementById('evBody');
+    const zones = [...new Set(EV.people.map(p => p.zone).filter(Boolean))];
+    const list = EV.people.filter(p => {
+      if (EV.event !== 'all' && !p.parts.some(x => x.e === EV.event)) return false;
+      if (EV.status !== 'all' && p.status !== EV.status) return false;
+      if (EV.zone !== 'all' && p.zone !== EV.zone) return false;
+      if (EV.notMember && p.member) return false;
+      if (EV.q && ![p.name, p.phone, p.reg, p.dept, p.hostel].join(' ').toLowerCase().includes(EV.q.toLowerCase())) return false;
+      return true;
+    }).sort((a, b) => (!!a.member - !!b.member) || b.parts.length - a.parts.length || a.name.localeCompare(b.name));
+    const shown = list.slice(0, EV.limit || 60);
+    box.innerHTML = `
+      <div class="toolbar"><div class="search">${I.search}<input class="input" id="pq" placeholder="Search name, phone, reg. no." value="${esc(EV.q)}"></div></div>
+      <div class="chips">${['all', ...EV.events.map(e => e.name)].map(n => `<button class="chip ${EV.event === n ? 'on' : ''}" data-pe="${esc(n)}">${n === 'all' ? 'All events' : esc(evShort(n))}</button>`).join('')}</div>
+      <div class="chips"><button class="chip ${EV.notMember ? 'on' : ''}" id="nm">Not in Tanzeem</button>${['all', ...EV.statuses].map(s => `<button class="chip ${EV.status === s ? 'on' : ''}" data-ps="${esc(s)}">${s === 'all' ? 'Any status' : esc(s)}</button>`).join('')}</div>
+      ${isAdmin() && zones.length > 1 ? `<div class="chips">${['all', ...zones].map(z => `<button class="chip ${EV.zone === z ? 'on' : ''}" data-pz="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}</button>`).join('')}</div>` : ''}
+      <div class="hint" style="text-align:left;margin:0 2px 10px">${list.length} people · people who came to more events are shown first</div>
+      <div class="list">${shown.map(personCard).join('') || `<div class="empty">${I.users}<div>No one matches</div></div>`}</div>
+      ${list.length > shown.length ? `<button class="btn btn-call btn-block" id="more" style="margin-top:12px">Show more (${list.length - shown.length})</button>` : ''}`;
+    box.querySelectorAll('[data-pe]').forEach(b => b.onclick = () => { EV.event = b.dataset.pe; EV.limit = 60; drawPeople(); });
+    box.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => { EV.status = b.dataset.ps; drawPeople(); });
+    box.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => { EV.zone = b.dataset.pz; drawPeople(); });
+    document.getElementById('nm').onclick = () => { EV.notMember = !EV.notMember; drawPeople(); };
+    const more = document.getElementById('more'); if (more) more.onclick = () => { EV.limit = (EV.limit || 60) + 60; drawPeople(); };
+    box.querySelectorAll('[data-pp]').forEach(c => c.onclick = e => { if (!e.target.closest('a')) openPerson(EV.people.find(p => p.pid === c.dataset.pp)); });
+    const q = document.getElementById('pq');
+    q.oninput = () => { EV.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const pos = q.selectionStart; drawPeople(); const n = document.getElementById('pq'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
+  }
+  function personCard(p) {
+    return `<div class="acard" data-pp="${esc(p.pid)}" style="cursor:pointer">
+      <div class="row1"><div class="avatar ${p.member ? LEVEL_CLASS[p.member.level] : ''}">${esc(initials(p.name))}</div>
+        <div class="who"><b>${esc(p.name || 'No name')}</b><span>${esc([p.dept, p.hostel].filter(Boolean).join(' · ') || p.reg || '')}${isAdmin() ? ' · ' + esc(p.zone || '') : ''}</span></div>
+        ${p.member ? `<span class="status lvpill ${LEVEL_CLASS[p.member.level]}">${esc(p.member.level)}</span>` : `<span class="status ${ST_P[p.status] || 'st-closed'}">${esc(p.status)}</span>`}</div>
+      <div class="tags">${p.parts.map(x => `<span>${esc(evShort(x.e))} · ${esc(x.l)}${x.d ? ' <i>(' + esc(x.d) + ')</i>' : ''}</span>`).join('')}${p.app ? `<span class="t-app">Filled join form · ${esc(p.app.status)}</span>` : ''}</div>
+      ${p.note ? `<div class="inote">${esc(p.note)}</div>` : ''}
+      ${p.phone && !p.member ? `<div class="actions"><a class="btn btn-call" href="tel:${esc(p.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(p.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a></div>` : ''}
+    </div>`;
+  }
+  function openPerson(p) {
+    let chosen = p.status;
+    const s = sheet(`<h3>${esc(p.name)}</h3><div class="subt">${esc([p.reg, p.phone, p.email].filter(Boolean).join(' · '))}</div>
+      <div class="tags" style="margin-bottom:12px">${p.parts.map(x => `<span>${esc(x.e)} · ${esc(x.l)}${x.d ? ' (' + esc(x.d) + ')' : ''}</span>`).join('')}</div>
+      ${p.member ? `<div class="notice">Already in Tanzeem as <b>${esc(p.member.level)}</b> (${esc(p.member.status)}).</div>` : ''}
+      ${p.app ? `<div class="notice">Also filled the membership form — request ${esc(p.app.id)} is “${esc(p.app.status)}”.</div>` : ''}
+      <div class="field"><label>Status</label><div class="opts">${EV.statuses.map(st => `<button class="opt ${st === chosen ? 'on' : ''}" data-st="${esc(st)}">${esc(st)}</button>`).join('')}</div></div>
+      ${isAdmin() ? `<div class="field"><label>Zone</label>${sel('pzn', zoneOrder(), p.zone)}</div>` : ''}
+      <div class="field"><label>Notes</label><textarea class="input" id="pn">${esc(p.note || '')}</textarea></div>
+      <button class="btn btn-navy btn-block" id="ps">Save</button>
+      ${!p.member && hasPerm('tanzeem') ? `<button class="btn btn-block" style="background:var(--green-soft);color:var(--green);margin-top:10px" id="ptz">${I.users} Add to Tanzeem as Karkun</button>` : ''}`);
+    s.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { chosen = b.dataset.st; s.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); });
+    s.querySelector('#ps').onclick = async () => {
+      const z = s.querySelector('#pzn');
+      try { await api('updatePerson', { pid: p.pid, status: chosen, note: s.querySelector('#pn').value, zone: z ? z.value : '' }); Object.assign(p, { status: chosen, note: s.querySelector('#pn').value, zone: z ? z.value : p.zone }); s.remove(); toast('Saved'); drawPeople(); } catch (e) { toast(e.message); }
+    };
+    const ptz = s.querySelector('#ptz'); if (ptz) ptz.onclick = async () => {
+      ptz.disabled = true;
+      try { const j = await api('personToMember', { pid: p.pid }); p.member = { id: j.id, level: 'Karkun', status: 'Active' }; p.status = 'Joined'; s.remove(); toast('Added to Tanzeem'); drawPeople(); } catch (e) { toast(e.message); ptz.disabled = false; }
+    };
+  }
+  function openEventEdit(e) {
+    const s = sheet(`<h3>${esc(e.name)}</h3><div class="subt">Cost is only visible to Nazim-e-Jamia and is used for cost per new member.</div>
+      <div class="field"><label>Event name</label><input class="input" id="en" value="${esc(e.name)}"></div>
+      <div class="two"><div class="field"><label>Date</label><input class="input" type="date" id="ed" value="${esc(isoDay(e.date))}"></div>
+        <div class="field"><label>Total cost (PKR)</label><input class="input" inputmode="numeric" id="ec" value="${esc(e.cost || '')}"></div></div>
+      <div class="field"><label>Notes</label><textarea class="input" id="eno">${esc(e.notes || '')}</textarea></div>
+      <button class="btn btn-navy btn-block" id="es">Save</button>`);
+    s.querySelector('#es').onclick = async () => {
+      try { await api('saveEvent', { original: e.name, name: s.querySelector('#en').value, date: s.querySelector('#ed').value, cost: s.querySelector('#ec').value, notes: s.querySelector('#eno').value }); s.remove(); toast('Saved'); renderEvents(); } catch (er) { toast(er.message); }
+    };
+  }
+  // ----- Excel import -----
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('Could not load the Excel reader')); document.head.appendChild(sc); });
+  }
+  const COLS = [['name', 'Name', /full ?name|^name$|^naam|student name/i, /father|email|team|reference/i], ['phone', 'Phone / WhatsApp', /whats|phone|contact|mobile|cell/i, /reg|roll|reference/i],
+    ['reg', 'Registration no.', /reg|roll/i, /referral|reference|fee|send|payment/i], ['email', 'Email', /e-?mail/i], ['campus', 'Campus', /campus/i], ['gender', 'Gender', /gender|male/i],
+    ['dept', 'Department', /depart|dept/i, /reg/i], ['hostel', 'Hostel', /hostel|hall/i], ['detail', 'Extra detail (e.g. competition)', /competition|team you|games|role/i]];
+  async function openImport() {
+    const s = sheet(`<h3>Import a participants list</h3><div class="subt">Excel (.xlsx) or CSV — e.g. a Google Form responses sheet. People already in the app are matched by registration number or phone, so nobody is repeated.</div>
+      <input type="file" id="xf" accept=".xlsx,.xls,.csv" class="input">
+      <div id="xbody"></div>`);
+    s.querySelector('#xf').onchange = async ev => {
+      const f = ev.target.files[0]; if (!f) return;
+      const body = s.querySelector('#xbody'); body.innerHTML = '<div class="spinner"></div>';
+      try {
+        await loadXlsx();
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+        const sheets = wb.SheetNames.filter(n => (XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, blankrows: false }) || []).length > 1);
+        const guessList = /ambassador/i.test(f.name) ? 'Ambassadors' : /competition/i.test(f.name) ? 'Competitions' : /talent/i.test(f.name) ? 'Talent Award' : /fiesta|registration/i.test(f.name) ? 'Registration' : 'Participants';
+        const draw = sn => {
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, blankrows: false, raw: false, defval: '' });
+          const head = (rows[0] || []).map(h => String(h).trim()), data = rows.slice(1).filter(r => r.some(c => String(c).trim()));
+          const det = {}; COLS.forEach(([k, , re, ex]) => { const i = head.findIndex((h, j) => re.test(h) && !(ex && ex.test(h)) && !Object.values(det).includes(j)); det[k] = i; });
+          const evOpts = EV.events.map(e => e.name);
+          body.innerHTML = `
+            ${sheets.length > 1 ? `<div class="field"><label>Sheet</label>${sel('xs', sheets, sn)}</div>` : ''}
+            <div class="field"><label>Event</label>${sel('xe', [...evOpts, ['__new', '+ New event']], evOpts[0] || '__new')}</div>
+            <div id="xnew" class="two"><div class="field"><label>New event name</label><input class="input" id="xen" placeholder="e.g. Welcome Party 2026"></div><div class="field"><label>Date</label><input class="input" type="date" id="xed"></div></div>
+            <div class="field"><label>This list is</label><input class="input" id="xl" value="${esc(guessList)}" placeholder="e.g. Registration, Ambassadors, Attendance"></div>
+            <div class="ug" style="padding-left:0">Columns (detected automatically — fix if wrong)</div>
+            <div class="rgrid">${COLS.map(([k, l]) => `<div class="field"><label>${l}</label><select class="input" data-col="${k}"><option value="-1">—</option>${head.map((h, i) => `<option value="${i}" ${det[k] === i ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('')}</select></div>`).join('')}</div>
+            <div class="hint" style="text-align:left">${data.length} rows found. First: ${esc((data[0] || []).slice(0, 5).join(' · '))}</div>
+            <button class="btn btn-navy btn-block" id="xgo" style="margin-top:10px">Import ${data.length} rows</button>`;
+          const xe = body.querySelector('#xe'), xn = body.querySelector('#xnew'); const sync = () => xn.style.display = xe.value === '__new' ? '' : 'none'; xe.onchange = sync; sync();
+          const xs = body.querySelector('#xs'); if (xs) xs.onchange = () => draw(xs.value);
+          body.querySelector('#xgo').onclick = async () => {
+            const map = {}; body.querySelectorAll('[data-col]').forEach(x => map[x.dataset.col] = +x.value);
+            if (map.name < 0 && map.phone < 0 && map.reg < 0) return toast('Pick at least the name, phone or registration column');
+            const isNew = xe.value === '__new', event = isNew ? body.querySelector('#xen').value.trim() : xe.value;
+            if (!event) return toast('Please name the event');
+            const out = data.map(r => { const o = {}; Object.keys(map).forEach(k => { if (map[k] >= 0) o[k] = String(r[map[k]] == null ? '' : r[map[k]]).trim(); }); return o; });
+            const b = body.querySelector('#xgo'); b.disabled = true; b.textContent = 'Importing…';
+            try {
+              let added = 0, merged = 0;
+              for (let i = 0; i < out.length; i += 150) { const j = await api('importEvent', { event, date: isNew ? body.querySelector('#xed').value : '', list: body.querySelector('#xl').value, rows: out.slice(i, i + 150) }); added += j.added; merged += j.merged; }
+              s.remove(); toast(`Imported: ${added} new people, ${merged} already known`); renderEvents();
+            } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Import'; }
+          };
+        };
+        draw(sheets[0] || wb.SheetNames[0]);
+      } catch (e) { body.innerHTML = `<div class="notice">${esc(e.message)}</div>`; }
+    };
+  }
+
+  // ---------- media ----------
+  const MD = { tab: 'site' };
+  async function renderMedia() {
+    shell('Media', 'Website, pages & coverage', '<div class="spinner"></div>', '#/app');
+    try { Object.assign(MD, await api('media')); } catch (e) { toast(e.message); return; }
+    if (!MD.canMedia) MD.tab = 'cover';
+    drawMedia();
+  }
+  function drawMedia() {
+    const main = document.querySelector('.main');
+    const tabs = MD.canMedia ? [['site', 'Website feed'], ['pages', 'Our pages'], ['cover', 'Coverage']] : [['cover', 'Coverage requests']];
+    main.innerHTML = `<div class="seg">${tabs.map(([k, l]) => `<button class="${MD.tab === k ? 'on' : ''}" data-mt="${k}">${l}</button>`).join('')}</div><div id="mdb"></div>`;
+    main.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => { MD.tab = b.dataset.mt; drawMedia(); });
+    ({ site: drawFeedAdmin, pages: drawPages, cover: drawCoverage })[MD.tab]();
+  }
+  function drawFeedAdmin() {
+    const box = document.getElementById('mdb');
+    const items = (MD.feed || []).slice().sort((a, b) => (b.show - a.show) || a.order - b.order);
+    box.innerHTML = `<div class="toolbar"><div class="greet" style="flex:1;margin:0;font-size:15px">${items.filter(i => i.show).length} shown on the website</div><button class="btn btn-blue btn-sm" id="addF">${I.plus} Add post</button></div>
+      <div class="notice">Paste a link to an Instagram reel or post, a Facebook post or video, a LinkedIn post, a YouTube video, or an image. Only items switched to “Show on website” appear on the public page.</div>
+      <div class="list">${items.map(i => `<div class="acard"><div class="row1"><div class="who"><b>${esc(i.caption || i.platform + ' post')}</b><span>${esc(i.platform)}${i.tag ? ' · ' + esc(i.tag) : ''}${i.page ? ' · ' + esc(i.page) : ''} · added by ${esc(i.addedBy)}</span></div>
+        <label class="switch" style="margin:0"><input type="checkbox" data-show="${esc(i.id)}" ${i.show ? 'checked' : ''}></label></div>
+        <div class="actions"><button class="btn btn-call" data-prev="${esc(i.id)}">Preview</button><button class="btn btn-upd" data-fe="${esc(i.id)}">Edit</button><a class="btn btn-wa" href="${esc(i.url)}" target="_blank" rel="noopener">${I.ext} Open</a></div></div>`).join('') || `<div class="empty">${I.media}<div>Nothing added yet</div></div>`}</div>`;
+    document.getElementById('addF').onclick = () => openFeed(null);
+    box.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => openFeed(MD.feed.find(i => i.id === b.dataset.fe)));
+    box.querySelectorAll('[data-prev]').forEach(b => b.onclick = () => { const it = MD.feed.find(i => i.id === b.dataset.prev); sheet(`<h3>Preview</h3><div class="feed one">${embedHtml(it)}</div>`); });
+    box.querySelectorAll('[data-show]').forEach(c => c.onchange = async () => { const it = MD.feed.find(i => i.id === c.dataset.show); try { await api('saveMedia', { item: Object.assign({}, it, { show: c.checked }) }); it.show = c.checked; toast(c.checked ? 'Now on the website' : 'Hidden from the website'); drawFeedAdmin(); } catch (e) { toast(e.message); c.checked = !c.checked; } });
+  }
+  function openFeed(it, prefill) {
+    const isNew = !it; it = it || Object.assign({ url: '', caption: '', tag: '', page: '', show: true, order: 0 }, prefill || {});
+    const s = sheet(`<h3>${isNew ? 'Add post' : 'Edit post'}</h3><div class="subt">Instagram, Facebook, LinkedIn, YouTube or an image link.</div>
+      <div class="field"><label>Link</label><input class="input" id="fu" value="${esc(it.url)}" placeholder="https://www.instagram.com/reel/..."></div>
+      <div class="field"><label>Caption (optional)</label><input class="input" id="fc" value="${esc(it.caption)}"></div>
+      <div class="two"><div class="field"><label>Event / tag</label><input class="input" id="ft" value="${esc(it.tag)}" placeholder="e.g. Nuqta-e-Aghaz"></div>
+        <div class="field"><label>Order (1 = first)</label><input class="input" inputmode="numeric" id="fo" value="${esc(it.order || '')}"></div></div>
+      <div class="field"><label>Page it was posted on</label>${sel('fp', (MD.accounts || []).map(a => a.name + ' (' + a.platform + ')'), it.page, '—')}</div>
+      <label class="switch"><input type="checkbox" id="fs" ${it.show ? 'checked' : ''}> <span>Show on website</span></label>
+      <div id="fprev"></div>
+      <div class="actions"><button class="btn btn-call" id="fpv">Preview</button><button class="btn btn-navy" id="fsave">Save</button></div>
+      ${isNew ? '' : `<button class="btn btn-rm btn-block" style="margin-top:10px" id="fdel">${I.trash} Delete</button>`}`);
+    s.querySelector('#fpv').onclick = () => { s.querySelector('#fprev').innerHTML = `<div class="feed one" style="margin-bottom:12px">${embedHtml({ url: s.querySelector('#fu').value, caption: s.querySelector('#fc').value })}</div>`; };
+    s.querySelector('#fsave').onclick = async () => {
+      try { await api('saveMedia', { item: { id: it.id, url: s.querySelector('#fu').value, caption: s.querySelector('#fc').value, tag: s.querySelector('#ft').value, order: s.querySelector('#fo').value, page: s.querySelector('#fp').value, show: s.querySelector('#fs').checked } }); s.remove(); toast('Saved'); renderMedia(); } catch (e) { toast(e.message); }
+    };
+    const fd = s.querySelector('#fdel'); if (fd) fd.onclick = async () => { if (!window.confirm('Delete this post from the list?')) return; try { await api('saveMedia', { item: { id: it.id, remove: true } }); s.remove(); renderMedia(); } catch (e) { toast(e.message); } };
+  }
+  function drawPages() {
+    const box = document.getElementById('mdb');
+    box.innerHTML = `<div class="toolbar"><div class="greet" style="flex:1;margin:0;font-size:15px">${(MD.accounts || []).length} pages & accounts</div><button class="btn btn-blue btn-sm" id="addA">${I.plus} Add page</button></div>
+      <div class="list">${(MD.accounts || []).map(a => `<div class="acard" data-acc="${a.i}" style="cursor:pointer"><div class="row1"><div class="who"><b>${esc(a.name)}</b><span>${esc(a.platform)}${a.handledBy ? ' · handled by ' + esc(a.handledBy) : ''}${a.notes ? ' · ' + esc(a.notes) : ''}</span></div>${a.url ? `<a class="btn btn-sm btn-call" href="${esc(a.url)}" target="_blank" rel="noopener">${I.ext}</a>` : '<span class="status st-new">No link</span>'}</div></div>`).join('')}</div>`;
+    document.getElementById('addA').onclick = () => openAcc(null);
+    box.querySelectorAll('[data-acc]').forEach(c => c.onclick = e => { if (!e.target.closest('a')) openAcc(MD.accounts.find(a => String(a.i) === c.dataset.acc)); });
+  }
+  function openAcc(a) {
+    const isNew = !a; a = a || { platform: 'Instagram', name: '', url: '', handledBy: '', notes: '' };
+    const s = sheet(`<h3>${isNew ? 'Add page' : esc(a.name)}</h3>
+      <div class="field"><label>Platform</label>${sel('ap', ['Instagram', 'Facebook', 'LinkedIn', 'YouTube', 'TikTok', 'WhatsApp Channel', 'X (Twitter)', 'Website'], a.platform)}</div>
+      <div class="field"><label>Page name</label><input class="input" id="an" value="${esc(a.name)}"></div>
+      <div class="field"><label>Link</label><input class="input" id="au" value="${esc(a.url)}"></div>
+      <div class="field"><label>Handled by</label><input class="input" id="ah" value="${esc(a.handledBy)}"></div>
+      <div class="field"><label>Notes</label><input class="input" id="ano" value="${esc(a.notes)}"></div>
+      <button class="btn btn-navy btn-block" id="as">Save</button>${isNew ? '' : `<button class="btn btn-rm btn-block" style="margin-top:10px" id="ad">${I.trash} Remove</button>`}`);
+    const v = id => s.querySelector('#' + id).value;
+    s.querySelector('#as').onclick = async () => { try { await api('saveAccount', { acc: { i: a.i, platform: v('ap'), name: v('an'), url: v('au'), handledBy: v('ah'), notes: v('ano') } }); s.remove(); renderMedia(); } catch (e) { toast(e.message); } };
+    const ad = s.querySelector('#ad'); if (ad) ad.onclick = async () => { if (!window.confirm('Remove ' + a.name + '?')) return; try { await api('saveAccount', { acc: { i: a.i, remove: true } }); s.remove(); renderMedia(); } catch (e) { toast(e.message); } };
+  }
+  const CV_CLASS = { Requested: 'st-new', Assigned: 'st-contacted', Covered: 'st-contacted', Posted: 'st-good', Cancelled: 'st-closed' };
+  function drawCoverage() {
+    const box = document.getElementById('mdb');
+    const list = (MD.coverage || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    box.innerHTML = `<div class="toolbar"><div class="greet" style="flex:1;margin:0;font-size:15px">${MD.canMedia ? 'Requests from zones' : 'Ask the media team to cover a program'}</div><button class="btn btn-blue btn-sm" id="addC">${I.plus} Request coverage</button></div>
+      <div class="list">${list.map(c => `<div class="acard" data-cv="${esc(c.id)}" style="cursor:pointer"><div class="row1"><div class="who"><b>${esc(c.title)}</b><span>${esc(c.zone)}${c.date ? ' · ' + esc(fmtDate(c.date)) : ''}${c.place ? ' · ' + esc(c.place) : ''}</span></div><span class="status ${CV_CLASS[c.status] || 'st-closed'}">${esc(c.status)}</span></div>
+        ${c.assignedTo ? `<div class="meta"><span>Assigned to: <i>${esc(c.assignedTo)}</i></span></div>` : ''}${c.details ? `<div class="inote">${esc(c.details)}</div>` : ''}</div>`).join('') || `<div class="empty">${I.megaphone}<div>No coverage requests yet</div></div>`}</div>`;
+    document.getElementById('addC').onclick = () => openCover(null);
+    box.querySelectorAll('[data-cv]').forEach(c => c.onclick = () => openCover(MD.coverage.find(x => x.id === c.dataset.cv)));
+  }
+  function openCover(c) {
+    const isNew = !c; c = c || { title: '', date: '', place: '', details: '', status: 'Requested', assignedTo: '', link: '' };
+    const s = sheet(`<h3>${isNew ? 'Request coverage' : esc(c.title)}</h3><div class="subt">${isNew ? 'Tell the media team about a program so they can photograph, film and post it.' : esc(c.zone) + ' · requested by ' + esc(c.requestedBy)}</div>
+      <div class="field"><label>Program</label><input class="input" id="ct" value="${esc(c.title)}" placeholder="e.g. Study circle at Zubair Hall"></div>
+      <div class="two"><div class="field"><label>Date</label><input class="input" type="date" id="cd" value="${esc(isoDay(c.date))}"></div><div class="field"><label>Place</label><input class="input" id="cp" value="${esc(c.place)}"></div></div>
+      <div class="field"><label>Details</label><textarea class="input" id="cde" placeholder="Time, speaker, what to capture">${esc(c.details)}</textarea></div>
+      ${MD.canMedia && !isNew ? `<div class="field"><label>Status</label>${sel('cs', MD.coverStatuses, c.status)}</div>
+        <div class="field"><label>Assigned to</label><input class="input" id="ca" value="${esc(c.assignedTo)}"></div>
+        <div class="field"><label>Post link (after posting)</label><input class="input" id="cl" value="${esc(c.link)}"></div>` : ''}
+      <button class="btn btn-navy btn-block" id="csave">${isNew ? 'Send request' : 'Save'}</button>
+      ${MD.canMedia && c.link ? `<button class="btn btn-call btn-block" style="margin-top:10px" id="cweb">${I.plus} Add this post to the website feed</button>` : ''}`);
+    const v = id => { const el = s.querySelector('#' + id); return el ? el.value : undefined; };
+    s.querySelector('#csave').onclick = async () => { try { await api('saveCoverage', { cover: { id: c.id, title: v('ct'), date: v('cd'), place: v('cp'), details: v('cde'), status: v('cs'), assignedTo: v('ca'), link: v('cl') } }); s.remove(); toast(isNew ? 'Request sent to the media team' : 'Saved'); renderMedia(); } catch (e) { toast(e.message); } };
+    const cw = s.querySelector('#cweb'); if (cw) cw.onclick = () => { s.remove(); MD.tab = 'site'; drawMedia(); openFeed(null, { url: c.link, caption: c.title, tag: c.zone }); };
   }
 
   // ---------- boot ----------
