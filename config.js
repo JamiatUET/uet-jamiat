@@ -1,5 +1,4 @@
 // ===== UET Jamiat App — Settings =====
-// Apps Script "Web app" ka URL yahan paste karein (Deploy karne ke baad milta hai):
 window.APP_CONFIG = {
-  API_URL: ''
+  API_URL: 'https://script.google.com/macros/s/AKfycbxUVYemyC0B4bq0V1SNM_A3SLAr64LlpeW6ee17ZS2nL3PiwKY_eIRdUHdaPXKJ4Bsv/exec'
 };
