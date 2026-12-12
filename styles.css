@@ -260,3 +260,16 @@ textarea.input{min-height:80px;resize:vertical}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .spinner{width:28px;height:28px;border:3px solid #dbe3ee;border-top-color:var(--blue);border-radius:50%;animation:spin 1s linear infinite;margin:40px auto}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- v3 additions ---------- */
+.brand img{background:none;padding:0;border-radius:0;width:auto;height:36px}
+.hero .logo{background:none;padding:0;border-radius:0;width:auto;height:130px;box-shadow:none;filter:drop-shadow(0 14px 30px rgba(0,0,0,.45))}
+.login-card .logo{width:auto;height:84px;margin:0 auto 12px;display:block}
+.appbar .av{background:none;padding:0;border-radius:0;width:auto;height:32px}
+.act .img img.contain{background:radial-gradient(420px 200px at 70% 20%,rgba(147,51,234,.28),transparent 60%),#0a0926;padding:26px;object-fit:contain}
+.seg{display:flex;background:#e6ebf3;border-radius:14px;padding:4px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;padding:10px 8px;border-radius:10px;font-weight:600;font-size:14px;color:var(--muted);cursor:pointer}
+.seg button span{margin-left:6px;font-size:12px;background:rgba(10,16,51,.08);border-radius:999px;padding:1px 8px}
+.seg button.on{background:#fff;color:var(--ink-1);box-shadow:0 1px 4px rgba(10,16,51,.12)}
+.btn-move{background:#fff5dc;color:var(--amber)}
+.btn-rm{background:var(--red-soft);color:var(--red)}
