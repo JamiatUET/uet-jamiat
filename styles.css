@@ -453,3 +453,5 @@ span.chip{cursor:default}
 .pmatch .btn{background:var(--green-soft);color:var(--green);flex:none}
 
 .btn-sv{background:#eaf1ff;color:#1d4fb8}.mvb.s{background:#eaf1ff;color:#1d4fb8}.mvb.s svg{width:13px;height:13px}
+
+#rfBtn.spin svg{animation:rfspin .9s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}

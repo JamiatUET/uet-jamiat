@@ -89,15 +89,68 @@
     return m ? 'https://lh3.googleusercontent.com/d/' + m[1] + '=w1200' : u;
   }
 
+  // ---------- fast loading: keep read data on the phone, refresh quietly in the background ----------
+  // TTL = how long data counts as fresh (no network at all). After that it is still shown instantly and refreshed behind the scenes.
+  const MIN = 60000;
+  const TTL = { eventPeople: 360 * MIN, events: 360 * MIN, meta: 60 * MIN, structure: 30 * MIN, msgPeople: 60 * MIN, site: 60 * MIN, media: 15 * MIN, reports: 10 * MIN, getReport: 10 * MIN, progress: 10 * MIN, stats: 5 * MIN, list: 5 * MIN, members: 5 * MIN, memberHistory: 5 * MIN, users: 10 * MIN, inbox: 1 * MIN };
+  // after a change, which saved data is out of date (anything not listed here keeps its data)
+  const STATIC = ['eventPeople', 'events', 'meta', 'structure', 'msgPeople', 'site', 'media', 'reports', 'getReport', 'progress'];
+  const DIRTY = {
+    saveEvent: ['events', 'eventPeople'], importEvent: ['events', 'eventPeople'], updatePerson: ['events', 'eventPeople'], movePeople: ['events', 'eventPeople'],
+    personToMember: ['events', 'eventPeople'], fromApplication: ['events', 'eventPeople'], mergeApp: ['eventPeople'], saveMember: ['eventPeople', 'structure', 'msgPeople'], deleteMember: ['eventPeople', 'structure', 'msgPeople'], update: ['eventPeople'],
+    saveZone: ['meta', 'structure', 'progress'], saveUnit: ['meta', 'structure', 'progress'], deleteUnit: ['meta', 'structure', 'progress'], savePosition: ['structure'], deletePosition: ['structure'],
+    assignResp: ['meta', 'structure', 'msgPeople'], transferMember: ['structure', 'msgPeople', 'eventPeople'], saveUser: ['msgPeople'], deleteUser: ['msgPeople'], saveAccount: ['msgPeople'], setActive: ['msgPeople'],
+    saveMedia: ['media', 'site'], saveCoverage: ['media'], saveReport: ['reports', 'getReport', 'progress'], saveNisaab: [], sendMessage: [], reply: [], thread: []
+  };
+  const CK = 'ujc:';
+  const ckey = (action, body) => CK + ((S.user && S.user.username) || '-') + ':' + action + ':' + JSON.stringify(body || {});
+  const MEM = {};
+  function cget(k) { if (MEM[k]) return MEM[k]; try { const v = localStorage.getItem(k); if (v) return (MEM[k] = JSON.parse(v)); } catch (e) { } return null; }
+  function cset(k, txt) { const v = { t: Date.now(), d: txt }; MEM[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { cclear(x => !x.includes(':eventPeople:')); try { localStorage.setItem(k, JSON.stringify(v)); } catch (e2) { } } }
+  function cclear(test) { Object.keys(MEM).forEach(k => { if (!test || test(k)) delete MEM[k]; }); try { Object.keys(localStorage).filter(k => k.startsWith(CK) && (!test || test(k))).forEach(k => localStorage.removeItem(k)); } catch (e) { } }
+  function cdirty(action) {
+    if (['sendMessage', 'reply', 'thread'].includes(action)) return cclear(k => k.split(':')[2] === 'inbox');
+    const list = DIRTY[action] || [];
+    cclear(k => { const a = k.split(':')[2]; return list.includes(a) || (!STATIC.includes(a) && a !== 'inbox'); });
+  }
+  const BG = {};
+  let bgRerender = null;
+  async function netApi(action, body) {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, token: S.token }, body)) });
+    const txt = await r.text(); const j = JSON.parse(txt);
+    if (!j.ok && j.error === 'SESSION_EXPIRED') { logout(true); throw new Error('Your session has expired. Please sign in again.'); }
+    if (!j.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+    return { j, txt };
+  }
+  function busy(on) { const b = document.getElementById('rfBtn'); if (b) b.classList.toggle('spin', !!on); }
   async function api(action, body = {}) {
     if (window.MOCK_API) return window.MOCK_API(action, Object.assign({ token: S.token }, body));
     if (!API) throw new Error('The app is not configured yet.');
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, token: S.token }, body)) });
-    const j = await r.json();
-    if (!j.ok && j.error === 'SESSION_EXPIRED') { logout(true); throw new Error('Your session has expired. Please sign in again.'); }
-    if (!j.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+    if (TTL[action] && S.token) {
+      const k = ckey(action, body), c = cget(k);
+      if (c) {
+        if (Date.now() - c.t > TTL[action] && !BG[k]) {
+          // show saved data now, fetch new data quietly; redraw only if something actually changed
+          BG[k] = 1; busy(true);
+          netApi(action, body).then(({ txt }) => { const changed = txt !== c.d; cset(k, txt); if (changed) { clearTimeout(bgRerender); bgRerender = setTimeout(softRender, 150); } })
+            .catch(() => { }).finally(() => { delete BG[k]; if (!Object.keys(BG).length) busy(false); });
+        }
+        return JSON.parse(c.d);
+      }
+      busy(true);
+      try { const { j, txt } = await netApi(action, body); cset(k, txt); return j; } finally { if (!Object.keys(BG).length) busy(false); }
+    }
+    const { j } = await netApi(action, body);
+    if (!['login', 'logout', 'forgotPassword', 'changePassword', 'resetPassword'].includes(action)) cdirty(action);
     return j;
   }
+  // redraw the current page with fresh data, unless the person is in the middle of typing or has a sheet open
+  function softRender() {
+    const ae = document.activeElement;
+    if (document.querySelector('.scrim,.lightbox') || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) return;
+    const y = window.scrollY; render(); setTimeout(() => window.scrollTo(0, y), 60);
+  }
+  function hardRefresh() { cclear(); render(); }
 
   async function loadSite() {
     try {
@@ -354,7 +407,7 @@
   }
   function logout(silent) {
     if (!silent) api('logout').catch(() => { });
-    S.token = ''; S.user = null; localStorage.removeItem('uj_token'); localStorage.removeItem('uj_user');
+    cclear(); S.token = ''; S.user = null; localStorage.removeItem('uj_token'); localStorage.removeItem('uj_user');
     if (window.OneSignalDeferred) OneSignalDeferred.push(async O => { try { await O.logout(); } catch (e) { } });
     location.hash = '#/login';
   }
@@ -365,12 +418,15 @@
     <div class="appbar">
       ${back ? `<a class="icon-btn" href="${back}" aria-label="Back">${I.back}</a>` : '<img class="av" src="jamiat.png" alt="">'}
       <div class="t"><b>${esc(title)}</b><span>${esc(sub)}</span></div>
+      <button class="icon-btn" id="rfBtn" aria-label="Refresh">${I.refresh}</button>
       <button class="icon-btn" id="menuBtn2" aria-label="Account">${I.key}</button>
       <button class="icon-btn" id="outBtn" aria-label="Sign out">${I.logout}</button>
     </div>
     <main class="main">${body}</main>`;
     document.getElementById('outBtn').onclick = () => { if (window.confirm('Sign out?')) logout(); };
     document.getElementById('menuBtn2').onclick = openAccountSheet;
+    document.getElementById('rfBtn').onclick = () => { toast('Getting the latest data…'); hardRefresh(); };
+    if (Object.keys(BG).length) busy(true);
   }
   async function fetchList() {
     const j = await api('list');
