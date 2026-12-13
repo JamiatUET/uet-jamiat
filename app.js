@@ -392,8 +392,7 @@
       <div class="tiles">
         ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} total</small></div></a>` : ''}
         ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Arkan · Umeedwaran · Rufaqa · Karkunan</small></div></a>` : ''}
-        ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Who came to which event</small></div></a>` : ''}
-        ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/contacts"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.phone}</div><div><b>Contact List</b><small>Not yet in Tanzeem</small></div></a>` : ''}
+        ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants, contact & Tanzeem</small></div></a>` : ''}
         ${isAdmin() ? `
         <a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>Zone by zone</small></div></a>
         <a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>
@@ -461,6 +460,7 @@
     root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => removeReq(b.dataset.rm));
     root.querySelectorAll('[data-open]').forEach(b => b.onclick = e => { if (!e.target.closest('a,button')) openUpdate(b.dataset.open); });
   }
+  const viaTags = v => (v && v.length) ? `<div class="tags via">${v.map(x => `<span>${I.star} ${esc(String(x.e).replace(/\s*20\d\d\s*/, ' ').replace(/Engineers? Leadership Camp/i, 'ELC').trim())} · ${esc(x.l)}</span>`).join('')}</div>` : '';
   function card(a) {
     const late = isLate(a);
     const pill = late ? `<span class="status st-late">Overdue · ${esc(ago(a.timestamp))}</span>` : `<span class="status ${stClass(a.status)}">${esc(a.status)}</span>`;
@@ -468,6 +468,7 @@
       <div class="row1"><div class="avatar">${esc(initials(a.name))}</div>
         <div class="who"><b>${esc(a.name || 'Name not provided')}</b><span>${esc(a.dept || a.code || 'Department unknown')}${isAdmin() ? ' · ' + esc(a.zone) : ''}</span></div>${pill}</div>
       <div class="meta"><span>Reg. no: <i>${esc(a.reg || '—')}</i></span><span>Applied: <i>${esc(ago(a.timestamp))}</i></span>${a.updatedBy ? `<span>Updated by: <i>${esc(a.updatedBy)}</i></span>` : ''}${a.assignedTo ? `<span>Assigned to: <i>${esc(a.assignedTo)}</i></span>` : ''}</div>
+      ${viaTags(a.via)}
       ${a.note ? `<div class="inote">${esc(a.note)}</div>` : ''}
       <div class="actions">
         ${a.phone ? `<a class="btn btn-call" href="tel:${esc(a.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(a.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>` : ''}
@@ -911,6 +912,7 @@
         ${m.status !== 'Active' ? `<span><i>${esc(m.status)}</i></span>` : ''}
         ${m.resp ? `<span>Responsibility: <i>${esc(m.resp)}</i></span>` : ''}
       </div>
+      ${viaTags(m.via)}${m.source && !/^Organization/.test(m.source) ? `<div class="hint" style="text-align:left;margin-top:6px">Came through: ${esc(m.source)}</div>` : ''}
       ${bp ? `<div class="bp"><span>Syllabus for ${esc(bp.next)}: ${bp.done}/${bp.total}</span><div class="progress"><i style="width:${pct(bp.done, bp.total)}%"></i></div></div>` : ''}
       ${m.nextStep ? `<div class="inote">Next: ${esc(m.nextStep)}${m.nextDate ? ' · by ' + esc(fmtDate(m.nextDate)) : ''}</div>` : ''}
       ${m.phone ? `<div class="actions"><a class="btn btn-call" href="tel:${esc(m.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(m.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a></div>` : ''}
@@ -1178,7 +1180,8 @@
     const box = document.getElementById('evBody');
     if (!EV.events.length) { box.innerHTML = `<div class="empty">${I.star}<div>No events yet.${isAdmin() ? ' Tap “Import list” to add an Excel or Google Form sheet of participants.' : ''}</div></div>`; return; }
     const sorted = EV.events.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    box.innerHTML = `<div class="notice">“In Tanzeem” matches participants with the Tanzeem record by registration number or phone. “Joined after” counts only people added to Tanzeem after the event — that is the real return on the event.</div>
+    const totalPeople = EV.events.reduce((m, e) => Math.max(m, 0), 0);
+    box.innerHTML = `<a class="acard evall" href="#/app/contacts"><div class="row1"><div class="ic">${I.users}</div><div class="who"><b>All participants</b><span>Everyone from every event who is not yet in Tanzeem — by zone</span></div><span class="go">›</span></div></a>
       <div class="list">${sorted.map(e => { const costPer = e.cost && e.joinedAfter ? Math.round(e.cost / e.joinedAfter) : 0; return `<div class="acard evc" data-ev="${esc(e.name)}">
         <div class="row1"><div class="who"><b>${esc(e.name)}</b><span>${e.date ? esc(fmtDate(e.date)) + ' · ' : ''}${e.people} people</span></div>${isAdmin() ? `<button class="btn btn-sm btn-call" data-eedit="${esc(e.name)}">Edit</button>` : ''}</div>
         <div class="chips" style="flex-wrap:wrap;margin:10px 0 0">${Object.keys(e.lists).map(l => `<span class="chip">${esc(l)}<span class="n">${e.lists[l]}</span></span>`).join('')}</div>
@@ -1367,7 +1370,7 @@
     if (!(isAdmin() || hasPerm('requests'))) { location.hash = '#/app'; return; }
     const seg = route().split('/')[3]; CL.event = seg ? decodeURIComponent(seg) : 'all';
     const ev = CL.event !== 'all';
-    shell(ev ? CL.event : 'Contact List', ev ? 'Everyone who took part' : 'Event participants not yet in Tanzeem', '<div class="spinner"></div>', ev ? '#/app/events' : '#/app');
+    shell(ev ? CL.event : 'All participants', ev ? 'Everyone who took part' : 'Not yet in Tanzeem', '<div class="spinner"></div>', '#/app/events');
     try { const [b, a] = await Promise.all([api('eventPeople'), api('events'), loadMeta()]); EV.people = (b.people || []).map(fixPh); EV.statuses = b.statuses || []; EV.events = a.events || []; } catch (e) { toast(e.message); }
     drawContacts();
   }
@@ -1397,13 +1400,15 @@
     });
   }
   function rowActions(p) {
-    if (p.member) return '';
-    const mv = p.moved || [], out = [];
+    const out = [];
+    if (p.phone) out.push(`<a class="mvb c" href="tel:${esc(p.phone)}">${I.phone} Call</a><a class="mvb w" href="${waLink(p.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>`);
+    if (p.member) return out.join('');
+    const mv = p.moved || [];
     if (hasPerm('tanzeem')) out.push(`<button class="mvb t" data-tz="${esc(p.pid)}">${I.users} Move to Tanzeem</button>`);
     const ksk = p.zone === 'KSK Campus' || /ksk|kala|kaku/i.test(p.campus || '');
     if (!(ksk || mv.includes('Hostel Zone') || ['Girls', 'Others', 'Hostel Zone'].includes(p.zone) || (!isAdmin() && S.user.zone === 'Hostel Zone')))
       out.push(`<button class="mvb h" data-mv="hostel" data-pid="${esc(p.pid)}">${I.send} Move to Hostel Zone</button>`);
-    return out.join('');
+    return `<span class="rbtns">${out.join('')}</span>`;
   }
   function drawContacts() {
     const base = clBase(), rows = clRows(), evMode = CL.event !== 'all';
