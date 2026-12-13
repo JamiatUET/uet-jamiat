@@ -76,7 +76,7 @@
     const n = Math.round(d / 86400); return n + (n === 1 ? ' day ago' : ' days ago');
   }
   const isLate = a => a.status === NEW && (Date.now() - new Date(a.timestamp).getTime()) > S.lateHours * 3600 * 1000;
-  const stClass = s => ({ 'New': 'st-new', 'Contacted': 'st-contacted', 'Meeting done': 'st-good', 'Added to group': 'st-good' }[s] || 'st-closed');
+  const stClass = s => ({ 'New': 'st-new', 'Contacted': 'st-contacted', 'Meeting done': 'st-good', 'Added to group': 'st-good', 'Already in Tanzeem': 'st-good' }[s] || 'st-closed');
   const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   function waLink(p) { let d = String(p || '').replace(/\D/g, ''); if (d[0] === '0') d = '92' + d.slice(1); return 'https://wa.me/' + d; }
   const isAdmin = () => S.user && S.user.role === 'admin';
@@ -138,7 +138,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderMedia, contacts: renderContacts }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderMedia, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -382,6 +382,7 @@
     const u = S.user || {};
     shell('Jamiat UET', u.name === roleText() ? roleText() : (u.name + ' · ' + roleText()), '<div class="spinner"></div>');
     try { if (hasPerm('requests')) await fetchList(); } catch (e) { toast(e.message); }
+    try { S.unread = (await api('inbox')).unread || 0; } catch (e) { S.unread = 0; }
     const fresh = S.items.filter(a => a.status === NEW).length;
     const late = S.items.filter(isLate).length;
     const showPush = cfg().oneSignalAppId && !pushEnabled();
@@ -390,6 +391,7 @@
       <div class="greet-sub">${esc(roleText())}</div>
       ${showPush ? `<div class="notice">Turn on notifications to be alerted when someone applies. <button class="linkbtn" id="pushBtn">Enable notifications</button></div>` : ''}
       <div class="tiles">
+        <a class="tile" href="#/app/messages"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.megaphone}</div>${S.unread ? `<span class="badge">${S.unread}</span>` : ''}<div><b>Messages</b><small>${S.unread ? S.unread + ' unread' : 'Notices & discussions'}</small></div></a>
         ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} total</small></div></a>` : ''}
         ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Arkan · Umeedwaran · Rufaqa · Karkunan</small></div></a>` : ''}
         ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants, contact & Tanzeem</small></div></a>` : ''}
@@ -439,7 +441,7 @@
         <button class="icon-btn" style="background:#fff;color:var(--ink-1);box-shadow:var(--shadow);width:46px;height:46px" id="rf" aria-label="Refresh">${I.refresh}</button>
       </div>
       ${isAdmin() ? `<div class="seg">${[['zones', 'Zones'], ['girls', 'Girls'], ['others', 'Others']].map(([k, l]) => `<button class="${S.section === k ? 'on' : ''}" data-sec="${k}">${l}<span>${cnt(k)}</span></button>`).join('')}</div>
-      ${S.section === 'girls' ? '<div class="notice">Visible only to Nazim-e-Jamia. Detected from a Gender answer, or from the first name when the form has none — please verify, and move any mistakes to the right zone.</div>' : ''}
+      ${S.section === 'girls' ? '<div class="notice">Visible to Nazim-e-Jamia and the Girls Zone Nazim. Detected from a Gender answer, or from the first name when the form has none — please verify, and move any mistakes to the right zone.</div>' : ''}
       ${S.section === 'others' ? '<div class="notice">Applicants from other campuses, or whose department could not be identified from the registration number. Move them to a zone or remove them.</div>' : ''}` : ''}
       ${isAdmin() && S.section === 'zones' && zones.length > 1 ? `<div class="chips">${['all', ...zones].map(z => `<button class="chip ${S.zoneFilter === z ? 'on' : ''}" data-z="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}</button>`).join('')}</div>` : ''}
       <div class="chips">${FILTERS.map(([k, l]) => { const n = count(k); return (n || ['all', 'new', 'late'].includes(k)) ? `<button class="chip ${S.filter === k ? 'on' : ''}" data-f="${esc(k)}">${l}<span class="n">${n}</span></button>` : ''; }).join('')}</div>
@@ -458,9 +460,15 @@
     root.querySelectorAll('[data-upd]').forEach(b => b.onclick = () => openUpdate(b.dataset.upd));
     root.querySelectorAll('[data-move]').forEach(b => b.onclick = () => openMove(b.dataset.move));
     root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => removeReq(b.dataset.rm));
+    root.querySelectorAll('[data-merge]').forEach(b => b.onclick = () => mergeApp(b.dataset.merge, b.dataset.mid));
     root.querySelectorAll('[data-open]').forEach(b => b.onclick = e => { if (!e.target.closest('a,button')) openUpdate(b.dataset.open); });
   }
   const viaTags = v => (v && v.length) ? `<div class="tags via">${v.map(x => `<span>${I.star} ${esc(String(x.e).replace(/\s*20\d\d\s*/, ' ').replace(/Engineers? Leadership Camp/i, 'ELC').trim())} · ${esc(x.l)}</span>`).join('')}</div>` : '';
+  async function mergeApp(id, mid) {
+    const a = S.items.find(x => x.id === id);
+    if (!window.confirm('Is ' + (a ? a.name : '') + ' the same person as ' + (a && a.possible ? a.possible.name : '') + ' in Tanzeem? His registration no., phone and email will be added to the Tanzeem record.')) return;
+    try { const j = await api('mergeApp', { id, memberId: mid }); toast('Linked to ' + j.name + ' (' + j.level + ')'); a.status = 'Already in Tanzeem'; a.possible = null; a.note = 'Already in Tanzeem as ' + j.level; drawJoining(); } catch (e) { toast(e.message); }
+  }
   function card(a) {
     const late = isLate(a);
     const pill = late ? `<span class="status st-late">Overdue · ${esc(ago(a.timestamp))}</span>` : `<span class="status ${stClass(a.status)}">${esc(a.status)}</span>`;
@@ -469,6 +477,7 @@
         <div class="who"><b>${esc(a.name || 'Name not provided')}</b><span>${esc(a.dept || a.code || 'Department unknown')}${isAdmin() ? ' · ' + esc(a.zone) : ''}</span></div>${pill}</div>
       <div class="meta"><span>Reg. no: <i>${esc(a.reg || '—')}</i></span><span>Applied: <i>${esc(ago(a.timestamp))}</i></span>${a.updatedBy ? `<span>Updated by: <i>${esc(a.updatedBy)}</i></span>` : ''}${a.assignedTo ? `<span>Assigned to: <i>${esc(a.assignedTo)}</i></span>` : ''}</div>
       ${viaTags(a.via)}
+      ${a.possible && hasPerm('tanzeem') ? `<div class="pmatch"><div>Possible match in Tanzeem: <b>${esc(a.possible.name)}</b> (${esc(a.possible.level)}${a.possible.dept ? ', ' + esc(a.possible.dept) : ''}${a.possible.phone ? ', ' + esc(a.possible.phone) : ''})</div><button class="btn btn-sm" data-merge="${esc(a.id)}" data-mid="${esc(a.possible.id)}">${I.check} Same person</button></div>` : ''}
       ${a.note ? `<div class="inote">${esc(a.note)}</div>` : ''}
       <div class="actions">
         ${a.phone ? `<a class="btn btn-call" href="tel:${esc(a.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(a.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>` : ''}
@@ -604,10 +613,10 @@
         <span class="status ${u.active ? 'st-good' : 'st-late'}">${u.active ? role : 'Paused'}</span></div>
       <div class="meta"><span>${esc(scope)}</span>${u.pendingPassword ? '<span><i>First-time password not yet used</i></span>' : ''}</div></div>`;
   }
-  function openUser(u) {
-    const isNew = !u; u = u || { role: isAdmin() ? 'zone' : 'member', zone: isAdmin() ? realZones()[0] : S.user.zone, perms: ['requests'], depts: [], active: true };
+  function openUser(u, pre) {
+    const isNew = !u; u = u || Object.assign({ role: isAdmin() ? 'zone' : 'member', zone: isAdmin() ? realZones()[0] : S.user.zone, perms: ['requests'], depts: [], active: true }, pre || {});
     const self = !isNew && u.username === S.user.username;
-    const zones = (S.meta && S.meta.allZones) || realZones();
+    const zones = [...new Set(((S.meta && S.meta.allZones) || realZones()).concat(isAdmin() ? ['Girls'] : []))];
     const permsAvail = isAdmin() ? Object.keys(PERM_LABELS) : (S.user.perms || ['requests']);
     const depts = () => ((S.meta && S.meta.units) || []).filter(d => d.zone === (s.querySelector('#fz') ? s.querySelector('#fz').value : u.zone));
     const s = sheet(`<h3>${isNew ? 'New account' : 'Edit account'}</h3><div class="subt">${isNew ? 'Create a login for a team member.' : '@' + esc(u.username)}</div>
@@ -711,7 +720,7 @@
   }
   function drawStructure() {
     const view = S.orgView || (window.innerWidth >= 900 ? 'chart' : 'list');
-    const zones = ORG.zones.filter(z => z.active);
+    const zones = ORG.zones.filter(z => z.active && z.name !== 'Girls');
     const units = ORG.units.filter(u => zones.some(z => z.name === u.zone));
     const totalNazm = units.filter(u => u.nazm).length;
     const tl = { Karkun: 0, Rafiq: 0, Umeedwar: 0, Rukn: 0 };
@@ -760,10 +769,10 @@
   }
   function girlsBox() {
     const g = ORG.girls;
-    return `<div class="onode zone girls"><div class="zh"><b>Girls Zone</b><small>Visible only to Nazim-e-Jamia</small></div>
+    return `<div class="onode zone girls"><div class="zh"><b>Girls Zone</b><small>${(() => { const gz = ORG.zones.find(z => z.name === 'Girls'); return gz && gz.nazim ? 'Nazim: ' + esc(gz.nazim) : 'Nazim not set'; })()} · both campuses</small></div>
       <a class="urow" href="#/app/joining" data-girls="1"><i class="dot"></i><span class="un">Membership requests</span><span class="mc">${g.requests}</span></a>
       <a class="urow" href="#/app/events" data-gev="1"><i class="dot"></i><span class="un">Event participants</span><span class="mc">${g.events}</span></a>
-      <div class="zcov" style="padding-top:8px">Handed over to the sisters' organisation — not assigned to any block.</div></div>`;
+      <div class="zcov" style="padding-top:8px">All girls of both campuses — not assigned to any block.</div></div>`;
   }
   function chartHtml(jamia, shoba, zones) {
     const campuses = ['Main', 'KSK'].map(c => [c, zones.filter(z => (z.campus || 'Main') === c)]).filter(c => c[1].length);
@@ -872,6 +881,7 @@
       if (TZ.level !== 'all' && m.level !== TZ.level) return false;
       if (TZ.zone !== 'all' && m.zone !== TZ.zone) return false;
       if (TZ.flag === 'stale' && !stale(m)) return false;
+      if (TZ.flag === 'noreg' && m.reg) return false;
       if (TZ.q && ![m.name, m.phone, m.reg, m.dept, m.hostel, m.resp].join(' ').toLowerCase().includes(TZ.q.toLowerCase())) return false;
       return true;
     }).sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level) || a.name.localeCompare(b.name));
@@ -884,6 +894,7 @@
       </div>
       <div class="chips">
         <button class="chip ${TZ.level === 'all' && !TZ.flag ? 'on' : ''}" data-lv="all">Everyone</button>
+        <button class="chip ${TZ.flag === 'noreg' ? 'on' : ''}" data-flag="noreg">Reg. no. missing<span class="n">${all.filter(m => !m.reg).length}</span></button>
         <button class="chip ${TZ.flag === 'stale' ? 'on' : ''}" data-flag="stale">No contact in 30 days<span class="n">${act.filter(stale).length}</span></button>
         ${['Active', 'Partially Active', 'Inactive', 'Graduated', 'Left', 'all'].map(st => `<button class="chip ${TZ.status === st ? 'on' : ''}" data-st="${st}">${st === 'all' ? 'Any status' : st}</button>`).join('')}
       </div>
@@ -893,7 +904,7 @@
     main.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { TZ.level = TZ.level === b.dataset.lv ? 'all' : b.dataset.lv; TZ.flag = ''; drawTanzeem(); });
     main.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { TZ.status = b.dataset.st; drawTanzeem(); });
     main.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { TZ.zone = b.dataset.z; drawTanzeem(); });
-    main.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => { TZ.flag = TZ.flag ? '' : b.dataset.flag; drawTanzeem(); });
+    main.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => { TZ.flag = TZ.flag === b.dataset.flag ? '' : b.dataset.flag; drawTanzeem(); });
     main.querySelectorAll('[data-mem]').forEach(b => b.onclick = e => { if (!e.target.closest('a')) openMember(TZ.members.find(m => m.id === b.dataset.mem)); });
     document.getElementById('addM').onclick = () => openMember(null);
     const nis = document.getElementById('nis'); if (nis) nis.onclick = openNisaab;
@@ -912,6 +923,7 @@
         ${m.status !== 'Active' ? `<span><i>${esc(m.status)}</i></span>` : ''}
         ${m.resp ? `<span>Responsibility: <i>${esc(m.resp)}</i></span>` : ''}
       </div>
+      ${!m.reg ? '<div class="errline">Registration no. missing — tap to add</div>' : ''}
       ${viaTags(m.via)}${m.source && !/^Organization/.test(m.source) ? `<div class="hint" style="text-align:left;margin-top:6px">Came through: ${esc(m.source)}</div>` : ''}
       ${bp ? `<div class="bp"><span>Syllabus for ${esc(bp.next)}: ${bp.done}/${bp.total}</span><div class="progress"><i style="width:${pct(bp.done, bp.total)}%"></i></div></div>` : ''}
       ${m.nextStep ? `<div class="inote">Next: ${esc(m.nextStep)}${m.nextDate ? ' · by ' + esc(fmtDate(m.nextDate)) : ''}</div>` : ''}
@@ -938,15 +950,18 @@
           <button class="btn btn-wa" data-log="meeting">${I.users} Log meeting</button>
           <button class="btn btn-upd" data-log="remark">${I.file} Remark</button>
         </div>`}
-      <div class="field"><label>Full name</label><input class="input" id="mn" value="${esc(m.name)}"></div>
+      <div class="field"><label>Full name *</label><input class="input" id="mn" value="${esc(m.name)}"></div>
       <div class="two"><div class="field"><label>Phone</label><input class="input" id="mp" inputmode="tel" value="${esc(m.phone)}"></div>
-        <div class="field"><label>Registration no.</label><input class="input" id="mr" value="${esc(m.reg)}" placeholder="2025-CS-12"></div></div>
+        <div class="field"><label>Registration no. *</label><input class="input ${m.reg ? '' : 'err'}" id="mr" value="${esc(m.reg)}" placeholder="2025-CS-12"></div></div>
+      ${!m.reg ? '<div class="errline">Registration number is missing — please add it. The department is picked from it automatically.</div>' : ''}
       <div class="two"><div class="field"><label>Level</label>${sel('ml', LEVELS, m.level)}</div>
         <div class="field"><label>Level since</label><input class="input" type="date" id="ms" value="${esc(isoDay(m.since))}"></div></div>
       ${!isNew && nextLevel(m.level) ? `<button class="linkbtn" id="promote" style="margin:-6px 0 12px">${I.star} Promote to ${nextLevel(m.level)} today</button>` : ''}
       <div class="field"><label>Department</label><select class="input" id="md"><option value="">—</option>${grp(depts)}</select></div>
       <div class="field"><label>Hostel (if a hostelite)</label><select class="input" id="mh"><option value="">Day scholar / not in hostel</option>${grp(hostels)}</select></div>
-      <div class="field"><label>Responsibility (any)</label><input class="input" id="mresp" value="${esc(m.resp)}" placeholder="e.g. Nazim CS Dept, Finance"></div>
+      <div class="field"><label>Designation / responsibilities</label><input class="input" id="mresp" value="${esc(m.resp)}" placeholder="Use “Assign responsibility” below"></div>
+      ${!isNew && (isAdmin() || S.user.role === 'zone') ? `<div class="actions" style="margin:-4px 0 14px"><button class="btn btn-mv" id="masg">${I.star} Assign responsibility</button>${isAdmin() ? `<button class="btn btn-mv h" id="mtrf">${I.send} Transfer block</button>` : ''}</div>` : ''}
+      ${!isNew && isAdmin() ? `<button class="linkbtn" id="macc" style="margin:-6px 0 14px">${I.key} Give app access (create login)</button>` : ''}
       <div class="field"><label>Status</label>${sel('mst', (S.meta && S.meta.memberStatuses) || ['Active', 'Inactive', 'Graduated', 'Left'], m.status)}</div>
       <div id="bookBox"></div>
       <div class="two"><div class="field"><label>Next step</label><input class="input" id="mns" value="${esc(m.nextStep)}" placeholder="e.g. Meet Nazim Ilaqa"></div>
@@ -969,7 +984,9 @@
     s.querySelector('#msave').onclick = async () => {
       const b = s.querySelector('#msave'); b.disabled = true;
       const v = id => s.querySelector('#' + id).value;
-      const data = { id: m.id || '', name: v('mn'), phone: v('mp'), reg: v('mr'), level: v('ml'), since: v('ms'), dept: v('md'), hostel: v('mh'), resp: v('mresp'), status: v('mst'), books, nextStep: v('mns'), nextDate: v('mnd'), remarks: v('mrm') };
+      if (!v('mn').trim()) { b.disabled = false; return toast('Name is required'); }
+      if (!v('mr').trim()) { b.disabled = false; s.querySelector('#mr').classList.add('err'); s.querySelector('#mr').focus(); return toast('Registration number is required'); }
+      const data = { requireReg: true, id: m.id || '', name: v('mn'), phone: v('mp'), reg: v('mr'), level: v('ml'), since: v('ms'), dept: v('md'), hostel: v('mh'), resp: v('mresp'), status: v('mst'), books, nextStep: v('mns'), nextDate: v('mnd'), remarks: v('mrm') };
       try { await api('saveMember', { member: data }); s.remove(); toast(isNew ? 'Member added' : 'Saved'); renderTanzeem(); } catch (e) { toast(e.message); b.disabled = false; }
     };
     s.querySelectorAll('[data-log]').forEach(b => b.onclick = async () => {
@@ -979,6 +996,9 @@
       else { detail = window.prompt(type === 'contact' ? 'What was discussed? (optional)' : 'Meeting note (optional)', '') || ''; }
       try { await api('logMember', { id: m.id, type, detail }); toast('Saved'); m.lastContact = type !== 'remark' ? new Date().toISOString() : m.lastContact; if (type === 'remark') { m.remarks = detail; s.querySelector('#mrm').value = detail; } loadHist(); } catch (e) { toast(e.message); }
     });
+    const ma = s.querySelector('#masg'); if (ma) ma.onclick = () => { s.remove(); openAssign(m); };
+    const mt = s.querySelector('#mtrf'); if (mt) mt.onclick = () => { s.remove(); openTransfer(m); };
+    const mc = s.querySelector('#macc'); if (mc) mc.onclick = async () => { await loadMeta(); s.remove(); openUser(null, { name: m.name, username: m.name.toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 20), role: 'member', zone: m.zone, perms: ['requests', 'tanzeem'] }); };
     const md = s.querySelector('#mdel'); if (md) md.onclick = async () => { if (!window.confirm('Delete ' + m.name + ' permanently? To keep the record, set status to “Left” instead.')) return; try { await api('deleteMember', { id: m.id }); s.remove(); renderTanzeem(); } catch (e) { toast(e.message); } };
     const loadHist = async () => {
       const h = s.querySelector('#hist'); if (!h) return;
@@ -1452,6 +1472,104 @@
     c.oninput = () => { CL.q = c.value; clearTimeout(c._t); c._t = setTimeout(() => { const pos = c.selectionStart; drawContacts(); const n = document.getElementById('cq'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
   }
 
+
+  // ---------- messages ----------
+  const MS = { list: [], people: [] };
+  async function renderMessages() {
+    const id = route().split('/')[3];
+    if (id) return renderThread(decodeURIComponent(id));
+    shell('Messages', 'Notices & discussions', '<div class="spinner"></div>', '#/app');
+    try { const j = await api('inbox'); MS.list = j.messages || []; S.unread = j.unread || 0; } catch (e) { toast(e.message); }
+    const main = document.querySelector('.main');
+    const canSend = isAdmin() || S.user.role === 'zone';
+    main.innerHTML = `${canSend ? `<button class="btn btn-blue btn-block" id="newMsg" style="margin-bottom:14px">${I.send} New message</button>` : ''}
+      <div class="list">${MS.list.map(m => `<a class="acard msg ${m.unread ? 'unread' : ''}" href="#/app/messages/${encodeURIComponent(m.id)}">
+        <div class="row1"><div class="avatar ${m.type === 'discussion' ? 'lv-r' : ''}">${m.type === 'discussion' ? I.users : I.megaphone}</div>
+          <div class="who"><b>${esc(m.title || m.body.slice(0, 40))}</b><span>${m.mine ? 'To ' + esc(m.audience) : 'From ' + esc(m.fromName)} · ${esc(ago(m.time))}</span></div>${m.unread ? '<span class="status st-new">New</span>' : ''}</div>
+        <div class="mbody">${esc(m.body.length > 140 ? m.body.slice(0, 140) + '…' : m.body)}</div>
+        <div class="meta">${m.type === 'discussion' ? `<span>${m.replies} ${m.replies === 1 ? 'reply' : 'replies'}</span>` : '<span>Notice</span>'}${m.seen !== null ? `<span>Seen by <i>${m.seen}/${m.total}</i></span>` : ''}</div></a>`).join('')
+        || `<div class="empty">${I.megaphone}<div>No messages yet</div></div>`}</div>`;
+    const nb = document.getElementById('newMsg'); if (nb) nb.onclick = openCompose;
+  }
+  async function openCompose() {
+    if (!MS.people.length) { try { MS.people = (await api('msgPeople')).people || []; } catch (e) { return toast(e.message); } await loadMeta(); }
+    const zones = isAdmin() ? realZones().concat(['Girls']) : [S.user.zone];
+    let kind = isAdmin() ? 'all' : 'zone', zone = zones[0], type = 'notice'; const pick = new Set();
+    const s = sheet(`<h3>New message</h3><div class="subt">Goes to everyone in the group who has an app account.</div>
+      <div class="field"><label>Send to</label><div class="opts" id="kinds">${(isAdmin() ? [['all', 'Whole Tanzeem']] : []).concat([['zone', isAdmin() ? 'A zone / block' : 'My zone team'], ['users', 'Specific people']]).map(([k, l]) => `<button class="opt ${k === kind ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div></div>
+      <div id="audBox"></div>
+      <div class="field"><label>Type</label><div class="opts">${[['notice', 'Notification only'], ['discussion', 'Allow replies']].map(([k, l]) => `<button class="opt ${k === type ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
+      <div class="field"><label>Title</label><input class="input" id="mt" placeholder="e.g. Ijtima-e-Rufaqa on Friday"></div>
+      <div class="field"><label>Message</label><textarea class="input" id="mb" style="min-height:120px"></textarea></div>
+      <div class="hint" id="cnt" style="text-align:left;margin-bottom:10px"></div>
+      <button class="btn btn-navy btn-block" id="msend">${I.send} Send</button>`);
+    const count = () => {
+      const ppl = MS.people;
+      const n = kind === 'all' ? ppl.length : kind === 'zone' ? ppl.filter(p => p.zone === zone).length : pick.size;
+      s.querySelector('#cnt').textContent = n + (n === 1 ? ' person' : ' people') + ' with an app account will get this.';
+    };
+    const drawAud = () => {
+      const box = s.querySelector('#audBox');
+      if (kind === 'zone') box.innerHTML = isAdmin() ? `<div class="field"><label>Zone</label><div class="opts">${zones.map(z => `<button class="opt ${z === zone ? 'on' : ''}" data-z="${esc(z)}">${esc(z)}</button>`).join('')}</div></div>` : '';
+      else if (kind === 'users') box.innerHTML = `<div class="field"><label>People (${pick.size} selected)</label><input class="input" id="pf" placeholder="Search name" style="margin-bottom:8px"><div class="plist">${MS.people.map(p => `<button class="opt ${pick.has(p.username) ? 'on' : ''}" data-u="${esc(p.username)}">${esc(p.name || p.username)} <small>${esc(p.zone === 'ALL' ? 'Nazim-e-Jamia' : p.zone)}</small></button>`).join('')}</div></div>`;
+      else box.innerHTML = '';
+      box.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { zone = b.dataset.z; drawAud(); });
+      box.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const u = b.dataset.u; pick.has(u) ? pick.delete(u) : pick.add(u); b.classList.toggle('on'); box.querySelector('label').textContent = `People (${pick.size} selected)`; count(); });
+      const pf = box.querySelector('#pf'); if (pf) pf.oninput = () => box.querySelectorAll('[data-u]').forEach(b => b.style.display = b.textContent.toLowerCase().includes(pf.value.toLowerCase()) ? '' : 'none');
+      count();
+    };
+    s.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; s.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); drawAud(); });
+    s.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; s.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); });
+    drawAud();
+    s.querySelector('#msend').onclick = async () => {
+      const b = s.querySelector('#msend'); b.disabled = true;
+      const audience = kind === 'all' ? { kind: 'all' } : kind === 'zone' ? { kind: 'zone', zone } : { kind: 'users', users: [...pick] };
+      try { const j = await api('sendMessage', { audience, type, title: s.querySelector('#mt').value, body: s.querySelector('#mb').value }); s.remove(); toast('Sent to ' + j.count + ' people'); renderMessages(); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    };
+  }
+  async function renderThread(id) {
+    shell('Message', '', '<div class="spinner"></div>', '#/app/messages');
+    let j; try { j = await api('thread', { id }); } catch (e) { toast(e.message); return; }
+    const m = j.message, main = document.querySelector('.main');
+    main.innerHTML = `<div class="acard"><div class="who"><b style="font-size:17px">${esc(m.title)}</b><span>${m.mine ? 'To ' + esc(m.audience) : 'From ' + esc(m.fromName)} · ${esc(fmtDate(m.time))}</span></div>
+        <div class="mbody full">${esc(m.body)}</div>
+        ${j.seenBy ? `<details class="seen"><summary>Seen by ${j.seenBy.length} · not yet ${j.notSeen.length}</summary><div>${j.seenBy.map(n => `<span class="ok">${esc(n)}</span>`).join('')}${j.notSeen.map(n => `<span>${esc(n)}</span>`).join('')}</div></details>` : ''}</div>
+      ${m.type === 'discussion' ? `<h3 class="h-sec">Replies</h3><div class="replies">${j.replies.map(r => `<div class="rp ${r.mine ? 'mine' : ''}"><b>${esc(r.name)}</b><div>${esc(r.text)}</div><small>${esc(ago(r.time))}</small></div>`).join('') || '<div class="hint">No replies yet</div>'}</div>
+        ${j.canReply ? `<div class="rbox"><textarea class="input" id="rt" placeholder="Write a reply"></textarea><button class="btn btn-navy" id="rs">${I.send}</button></div>` : ''}` : ''}`;
+    const rs = document.getElementById('rs'); if (rs) rs.onclick = async () => { const t = document.getElementById('rt').value; rs.disabled = true; try { await api('reply', { id, text: t }); renderThread(id); } catch (e) { toast(e.message); rs.disabled = false; } };
+  }
+
+  // ---------- assign responsibility / transfer ----------
+  async function openAssign(m) {
+    let st; try { st = await api('structure'); } catch (e) { return toast(e.message); }
+    let zoneView = m.zone;
+    const s = sheet(`<h3>Assign responsibility</h3><div class="subt">${esc(m.name)} · ${esc(m.zone || '')}. The current holder is replaced automatically.</div><div id="asb"></div>`);
+    const draw = () => {
+      const units = st.units.filter(u => u.zone === zoneView);
+      const btn = (kind, target, label, holder) => `<button class="arow" data-kind="${kind}" data-target="${esc(target)}"><b>${esc(label)}</b><small>${holder ? 'Now: ' + esc(holder) : 'Vacant'}</small></button>`;
+      s.querySelector('#asb').innerHTML = `
+        ${isAdmin() ? `<div class="ug" style="padding-left:0">Jamia level</div>${st.positions.map(p => btn('position', p.position, p.position, p.name)).join('')}
+          <div class="ug" style="padding-left:0">Nazim Zone</div>${st.zones.filter(z => z.active).map(z => btn('zone', z.name, 'Nazim ' + z.name, z.nazim)).join('')}` : ''}
+        <div class="ug" style="padding-left:0">Nazim Department / Hostel — ${esc(zoneView)}</div>
+        ${isAdmin() ? `<div class="opts" style="margin-bottom:8px">${st.zones.filter(z => z.active).map(z => `<button class="opt ${z.name === zoneView ? 'on' : ''}" data-zv="${esc(z.name)}">${esc(z.name.replace(' Zone', ''))}</button>`).join('')}</div>` : ''}
+        ${units.map(u => btn('unit', u.name, 'Nazim ' + u.name, u.nazim)).join('') || '<div class="hint">No units in this zone</div>'}`;
+      s.querySelectorAll('[data-zv]').forEach(b => b.onclick = () => { zoneView = b.dataset.zv; draw(); });
+      s.querySelectorAll('[data-kind]').forEach(b => b.onclick = async () => {
+        const lbl = b.querySelector('b').textContent;
+        if (!window.confirm('Make ' + m.name + ' ' + lbl + '?')) return;
+        try { const j = await api('assignResp', { id: m.id, kind: b.dataset.kind, target: b.dataset.target }); s.remove(); toast(m.name + ' is now ' + j.label + (j.replaced ? ' (replaced ' + j.replaced + ')' : '')); renderTanzeem(); } catch (e) { toast(e.message); }
+      });
+    };
+    draw();
+  }
+  function openTransfer(m) {
+    const s = sheet(`<h3>Transfer to another block</h3><div class="subt">${esc(m.name)} keeps studying in ${esc(m.dept || 'his department')}, but will work in the block you choose.</div>
+      <div class="opts">${realZones().map(z => `<button class="opt ${z === m.zone ? 'on' : ''}" data-tz="${esc(z)}">${esc(z)}</button>`).join('')}</div>`);
+    s.querySelectorAll('[data-tz]').forEach(b => b.onclick = async () => {
+      try { await api('transferMember', { id: m.id, zone: b.dataset.tz }); s.remove(); toast(m.name + ' transferred to ' + b.dataset.tz); renderTanzeem(); } catch (e) { toast(e.message); }
+    });
+  }
 
   // ---------- media ----------
   const MD = { tab: 'site' };

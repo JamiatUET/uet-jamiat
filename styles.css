@@ -432,3 +432,22 @@ span.chip{cursor:default}
 .evall .ic{width:42px;height:42px;border-radius:12px;background:var(--blue-soft);color:#0677b0;display:grid;place-items:center;flex:none}
 .evall .ic svg{width:22px;height:22px}.evall .go{font-size:28px;color:var(--muted)}
 @media (max-width:760px){.rbtns{justify-content:flex-start}.clr>span.ct{grid-column:1 / -1;grid-row:auto}}
+/* messages */
+.msg{display:block;text-decoration:none;color:inherit}.msg.unread{border-left:4px solid var(--blue)}
+.msg .avatar svg{width:18px;height:18px}
+.mbody{margin-top:10px;font-size:14px;color:var(--text);line-height:1.5;white-space:pre-wrap}.mbody.full{font-size:15px}
+.seen{margin-top:12px;font-size:13px}.seen summary{cursor:pointer;color:var(--muted);font-weight:600}
+.seen div{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.seen span{background:#f1f5fa;border-radius:8px;padding:3px 8px;font-size:12px}.seen span.ok{background:var(--green-soft);color:var(--green)}
+.replies{display:flex;flex-direction:column;gap:8px}
+.rp{background:#fff;border-radius:14px;padding:10px 12px;box-shadow:var(--shadow);max-width:85%}.rp.mine{align-self:flex-end;background:var(--blue-soft)}
+.rp b{font-size:12.5px;color:var(--ink-1)}.rp div{font-size:14px;white-space:pre-wrap;margin:2px 0}.rp small{font-size:11px;color:var(--muted)}
+.rbox{display:flex;gap:8px;margin-top:12px;position:sticky;bottom:10px}.rbox textarea{min-height:48px;flex:1}.rbox .btn{flex:none}
+.plist{display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow:auto}.plist small{color:var(--muted);font-size:11px;margin-left:4px}
+/* tanzeem */
+.input.err{border-color:var(--red)!important;background:#fff6f7}
+.errline{color:var(--red);font-size:12.5px;font-weight:600;margin:-6px 0 12px}
+.acard .errline{margin:8px 0 0}
+.arow{display:block;width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;font:inherit}
+.arow:hover{border-color:var(--blue)}.arow b{display:block;font-size:14px}.arow small{color:var(--muted);font-size:12px}
+.pmatch{margin-top:10px;background:#fff8e6;border:1px dashed #e0b44a;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.pmatch .btn{background:var(--green-soft);color:var(--green);flex:none}
