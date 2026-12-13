@@ -191,7 +191,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderMedia, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderMedia, captions: renderMedia, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -454,7 +454,7 @@
         ${isAdmin() ? `
         <a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>Zone by zone</small></div></a>
         <a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>
-        <a class="tile" href="#/app/media"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><div><b>Media</b><small>Website feed, pages, coverage</small></div></a>
+        <a class="tile" href="#/app/media"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><div><b>Media</b><small>Captions, website, pages, coverage</small></div></a>
         <a class="tile" href="#/app/accounts"><div class="ic" style="background:#e7f6fd;color:var(--ink-3)">${I.key}</div><div><b>Accounts</b><small>Users, roles & access</small></div></a>
         <a class="tile" href="#/app/structure"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.sitemap}</div><div><b>Our Structure</b><small>Hierarchy & where we are</small></div></a>` : ''}
       </div>`;
@@ -1665,19 +1665,115 @@
   }
 
   // ---------- media ----------
-  const MD = { tab: 'site' };
+  const MD = { tab: 'caps', capF: 'Ready' };
   async function renderMedia() {
+    if (location.hash.indexOf('/captions') >= 0) MD.tab = 'caps';
     shell('Media', 'Website, pages & coverage', '<div class="spinner"></div>', '#/app');
     try { Object.assign(MD, await api('media')); } catch (e) { toast(e.message); return; }
     if (!MD.canMedia) MD.tab = 'cover';
+    else { try { Object.assign(MD, { caps: await api('captions') }); } catch (e) { MD.caps = { items: [], connected: false, error: e.message }; } }
     drawMedia();
   }
   function drawMedia() {
     const main = document.querySelector('.main');
-    const tabs = MD.canMedia ? [['site', 'Website feed'], ['pages', 'Our pages'], ['cover', 'Coverage']] : [['cover', 'Coverage requests']];
+    const tabs = MD.canMedia ? [['caps', 'Captions'], ['site', 'Website'], ['pages', 'Pages'], ['cover', 'Coverage']] : [['cover', 'Coverage requests']];
     main.innerHTML = `<div class="seg">${tabs.map(([k, l]) => `<button class="${MD.tab === k ? 'on' : ''}" data-mt="${k}">${l}</button>`).join('')}</div><div id="mdb"></div>`;
     main.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => { MD.tab = b.dataset.mt; drawMedia(); });
-    ({ site: drawFeedAdmin, pages: drawPages, cover: drawCoverage })[MD.tab]();
+    ({ caps: drawCaptions, site: drawFeedAdmin, pages: drawPages, cover: drawCoverage })[MD.tab]();
+  }
+
+  // ---------- Captions: IJT Pakistan posts → our captions ----------
+  function copyTxt(t) {
+    const done = () => toast('Caption copied');
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t).then(done).catch(() => fallback());
+    fallback();
+    function fallback() { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Copy failed'); } ta.remove(); }
+  }
+  const PLAT = [['li', 'LinkedIn', I.ext], ['fb', 'Facebook', I.fb], ['ig', 'Instagram', I.ext]];
+  function platUrl(k) {
+    if (k === 'li') return (MD.caps && MD.caps.linkedin) || 'https://www.linkedin.com/company/112564558/admin/page-posts/published/?share=true';
+    if (k === 'fb' || k === 'ig') return 'https://business.facebook.com/latest/composer';
+  }
+  function drawCaptions() {
+    const box = document.getElementById('mdb'), C = MD.caps || { items: [] };
+    const items = (C.items || []).filter(c => MD.capF === 'All' || c.status === MD.capF);
+    const cnt = f => (C.items || []).filter(c => f === 'All' || c.status === f).length;
+    box.innerHTML = `
+      ${isAdmin() ? `<button class="btn btn-call btn-block" id="capConn" style="margin-bottom:10px">${I.key} ${C.connected && C.feeds ? 'Caption writer settings' : 'Connect caption writer'}</button>` : ''}
+      ${!C.connected ? `<div class="notice">${isAdmin() ? 'Connect the caption writer once (Gemini key) to start.' : 'The caption writer is being connected. Captions will start appearing here soon.'}</div>` : ''}
+      <div class="notice">New posts from IJT Pakistan's Facebook page show up here by themselves, with a ready caption written in Jamiat UET Lahore's style. You can also paste any post yourself.</div>
+      <button class="btn btn-blue btn-block" id="capNew" style="margin-bottom:12px">${I.plus} Write caption for a post</button>
+      <div class="chips">${['Ready', 'Posted', 'Skipped', 'All'].map(f => `<button class="chip ${MD.capF === f ? 'on' : ''}" data-cf="${f}">${f} ${cnt(f)}</button>`).join('')}</div>
+      <div class="list">${items.length ? items.map(capCard).join('') : `<div class="empty">Nothing here yet.</div>`}</div>`;
+    document.getElementById('capNew').onclick = openCapNew;
+    const cc = document.getElementById('capConn'); if (cc) cc.onclick = openCapConnect;
+    box.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { MD.capF = b.dataset.cf; drawCaptions(); });
+    box.querySelectorAll('.capta').forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }; fit(); t.oninput = () => { fit(); t.dataset.dirty = '1'; }; t.onblur = async () => { if (!t.dataset.dirty) return; delete t.dataset.dirty; const c = C.items.find(x => x.id === t.dataset.cap); c.caption = t.value; try { await api('captionUpdate', { id: c.id, caption: t.value }); toast('Saved'); } catch (e) { toast(e.message); } }; });
+    const cur = id => { const c = C.items.find(x => x.id === id), t = box.querySelector(`.capta[data-cap="${id}"]`); return t ? t.value : c.caption; };
+    box.querySelectorAll('[data-ccopy]').forEach(b => b.onclick = () => copyTxt(cur(b.dataset.ccopy)));
+    box.querySelectorAll('[data-cplat]').forEach(b => b.onclick = () => { const [id, k] = b.dataset.cplat.split('|'); copyTxt(cur(id)); toast('Caption copied — paste it in the post'); window.open(platUrl(k), '_blank', 'noopener'); });
+    box.querySelectorAll('[data-cregen]').forEach(b => b.onclick = () => openRegen(C.items.find(x => x.id === b.dataset.cregen)));
+    box.querySelectorAll('[data-cdone]').forEach(b => b.onclick = () => openPosted(C.items.find(x => x.id === b.dataset.cdone)));
+    box.querySelectorAll('[data-cskip]').forEach(b => b.onclick = async () => { const c = C.items.find(x => x.id === b.dataset.cskip); try { await api('captionUpdate', { id: c.id, status: c.status === 'Skipped' ? 'Ready' : 'Skipped' }); c.status = c.status === 'Skipped' ? 'Ready' : 'Skipped'; drawCaptions(); } catch (e) { toast(e.message); } });
+  }
+  function capCard(c) {
+    const when = c.postedAt || c.addedAt;
+    return `<div class="acard capcard">
+      <div class="row1"><div class="who"><b>${esc(c.source || 'IJT Pakistan')}</b><span>${when ? esc(ago(when)) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">Original post</a>` : ''}${c.status === 'Posted' ? ' · Posted by ' + esc(c.postedBy) : ''}</span></div><span class="status ${c.status === 'Ready' ? 'st-new' : c.status === 'Posted' ? 'st-good' : 'st-closed'}">${esc(c.status)}</span></div>
+      ${c.image ? `<img class="capimg" src="${esc(c.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+      ${c.text ? `<details class="capsrc"><summary>Original text</summary><div dir="auto">${esc(c.text).replace(/\n/g, '<br>')}</div></details>` : ''}
+      ${c.note && !c.caption ? `<div class="errline">${esc(c.note)}</div>` : ''}
+      <textarea class="input capta" data-cap="${esc(c.id)}" dir="auto">${esc(c.caption)}</textarea>
+      <div class="actions">
+        <button class="btn btn-call" data-ccopy="${esc(c.id)}">${I.copy} Copy</button>
+        ${PLAT.map(([k, l, ic]) => `<button class="btn btn-sv" data-cplat="${esc(c.id)}|${k}">${ic} ${l}</button>`).join('')}
+        <button class="btn btn-wa" data-cregen="${esc(c.id)}">${I.refresh} Rewrite</button>
+        ${c.status !== 'Posted' ? `<button class="btn btn-upd" data-cdone="${esc(c.id)}">${I.check} Mark as posted</button>` : ''}
+        ${c.status !== 'Posted' ? `<button class="btn btn-rm" data-cskip="${esc(c.id)}">${c.status === 'Skipped' ? 'Bring back' : 'Skip'}</button>` : ''}
+      </div></div>`;
+  }
+  function shrinkImage(file) {
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)); const cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); res(cv.toDataURL('image/jpeg', 0.82)); }; im.onerror = rej; im.src = r.result; }; r.onerror = rej; r.readAsDataURL(file); });
+  }
+  function openCapNew() {
+    const s = sheet(`<h3>Write a caption</h3><div class="subt">Paste the post from IJT Pakistan, Lahore Jamiat or any Jamiat page. Urdu is fine — the caption comes out in English, in our style.</div>
+      <div class="field"><label>From</label><select class="input" id="cs">${['IJT Pakistan', 'Lahore Jamiat', 'Other Jamiat page'].map(x => `<option>${x}</option>`).join('')}</select></div>
+      <div class="field"><label>Post text</label><textarea class="input" id="ct" rows="6" dir="auto" placeholder="Paste the original caption here"></textarea></div>
+      <div class="field"><label>Picture (optional, helps the caption)</label><input class="input" id="ci" type="file" accept="image/*"></div>
+      <div class="field"><label>Post link (optional)</label><input class="input" id="cl" placeholder="https://www.facebook.com/JamiatPK/..."></div>
+      <div class="field"><label>Anything to add? (optional)</label><input class="input" id="cn" placeholder="e.g. mention our foreign affairs work"></div>
+      <button class="btn btn-blue btn-block" id="cgo">${I.send} Write caption</button>`);
+    s.querySelector('#cgo').onclick = async () => {
+      const b = s.querySelector('#cgo'); b.disabled = true; b.textContent = 'Writing…';
+      try {
+        const f = s.querySelector('#ci').files[0]; let img = '';
+        if (f) img = await shrinkImage(f);
+        await api('captionNew', { source: s.querySelector('#cs').value, text: s.querySelector('#ct').value, link: s.querySelector('#cl').value, note: s.querySelector('#cn').value, imageData: img, imageMime: 'image/jpeg' });
+        s.remove(); toast('Caption ready'); MD.capF = 'Ready'; renderMedia();
+      } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Write caption'; }
+    };
+  }
+  function openCapConnect() {
+    const C = MD.caps || {};
+    const s = sheet(`<h3>Caption writer</h3><div class="subt">${C.connected ? 'Connected ✓ — paste a new key only if you want to change it.' : 'Paste the Gemini API key once. It is stored safely in the backend and never shown in the app or the sheet.'}</div>
+      <div class="field"><label>Gemini API key</label><input class="input" id="gk" type="password" autocomplete="off" placeholder="${C.connected ? '•••••••• (connected)' : 'AIza…'}"></div>
+      <div class="subt" style="margin-top:-6px"><a href="https://aistudio.google.com/api-keys?authuser=uetjamiatofficial@gmail.com" target="_blank" rel="noopener">Open AI Studio (uetjamiatofficial) → copy the key</a></div>
+      <div class="field"><label>IJT Pakistan feed link(s) (RSS.app)</label><textarea class="input" id="gf" rows="2" placeholder="https://rss.app/feeds/....xml">${esc(C.feedList || '')}</textarea></div>
+      <button class="btn btn-blue btn-block" id="ggo">${I.check} Save</button>`);
+    s.querySelector('#ggo').onclick = async () => { const b = s.querySelector('#ggo'); b.disabled = true; b.textContent = 'Checking…'; try { const j = await api('captionConnect', { key: s.querySelector('#gk').value, feeds: s.querySelector('#gf').value }); s.remove(); toast(j.connected ? 'Caption writer connected' : 'Saved'); renderMedia(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Save'; } };
+  }
+  function openRegen(c) {
+    const s = sheet(`<h3>Rewrite caption</h3><div class="subt">Say what to change, or leave it empty for a fresh version.</div>
+      <div class="field"><input class="input" id="rn" placeholder="e.g. shorter, mention Istanbul, add the speaker's name"></div>
+      <button class="btn btn-blue btn-block" id="rgo">${I.refresh} Rewrite</button>`);
+    s.querySelector('#rgo').onclick = async () => { const b = s.querySelector('#rgo'); b.disabled = true; b.textContent = 'Writing…'; try { const j = await api('captionUpdate', { id: c.id, regen: true, note: s.querySelector('#rn').value }); c.caption = j.caption; s.remove(); drawCaptions(); toast('New caption ready'); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Rewrite'; } };
+  }
+  function openPosted(c) {
+    const s = sheet(`<h3>Mark as posted</h3><div class="subt">Paste the link of our post (optional). It can also go on our website — that helps people find Jamiat UET Lahore on Google.</div>
+      <div class="field"><label>Our post link</label><input class="input" id="pl" placeholder="https://www.linkedin.com/... or Instagram/Facebook link"></div>
+      <label class="switch"><input type="checkbox" id="ps" checked> <span>Also show it on our website</span></label>
+      <button class="btn btn-blue btn-block" id="pgo" style="margin-top:12px">${I.check} Done</button>`);
+    s.querySelector('#pgo').onclick = async () => { const l = s.querySelector('#pl').value.trim(); try { await api('captionUpdate', { id: c.id, status: 'Posted', ourLink: l, toSite: !!l && s.querySelector('#ps').checked, caption: c.caption }); c.status = 'Posted'; s.remove(); drawCaptions(); toast(l && s.querySelector('#ps').checked ? 'Marked as posted and added to the website' : 'Marked as posted'); } catch (e) { toast(e.message); } };
   }
   function drawFeedAdmin() {
     const box = document.getElementById('mdb');
