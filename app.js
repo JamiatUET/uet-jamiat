@@ -480,7 +480,7 @@
       ${a.possible && hasPerm('tanzeem') ? `<div class="pmatch"><div>Possible match in Tanzeem: <b>${esc(a.possible.name)}</b> (${esc(a.possible.level)}${a.possible.dept ? ', ' + esc(a.possible.dept) : ''}${a.possible.phone ? ', ' + esc(a.possible.phone) : ''})</div><button class="btn btn-sm" data-merge="${esc(a.id)}" data-mid="${esc(a.possible.id)}">${I.check} Same person</button></div>` : ''}
       ${a.note ? `<div class="inote">${esc(a.note)}</div>` : ''}
       <div class="actions">
-        ${a.phone ? `<a class="btn btn-call" href="tel:${esc(a.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(a.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>` : ''}
+        ${a.phone ? `<a class="btn btn-call" href="tel:${esc(a.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(a.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>${svBtn(a)}` : ''}
         <button class="btn btn-upd" data-upd="${esc(a.id)}">${I.check} Update</button>
       </div>
       ${isAdmin() && sectionOf(a) !== 'zones' ? `<div class="actions"><button class="btn btn-move" data-move="${esc(a.id)}">${I.sitemap} Move to zone</button><button class="btn btn-rm" data-rm="${esc(a.id)}">${I.trash} Remove</button></div>` : ''}</div>`;
@@ -899,6 +899,7 @@
         ${['Active', 'Partially Active', 'Inactive', 'Graduated', 'Left', 'all'].map(st => `<button class="chip ${TZ.status === st ? 'on' : ''}" data-st="${st}">${st === 'all' ? 'Any status' : st}</button>`).join('')}
       </div>
       ${isAdmin() && zones.length > 1 ? `<div class="chips">${['all', ...zones].map(z => `<button class="chip ${TZ.zone === z ? 'on' : ''}" data-z="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}</button>`).join('')}</div>` : ''}
+      ${list.some(m => m.phone) ? `<button class="btn btn-sv btn-block" id="svallT" style="margin:0 0 12px">${I.plus} Save all ${list.filter(m => m.phone).length} shown to phone contacts</button>` : ''}
       ${isAdmin() ? `<div class="toolbar" style="margin-top:-4px"><button class="linkbtn" id="nis">${I.book} Syllabus (Nisaab) — ${TZ.nisaab.length ? TZ.nisaab.length + ' books' : 'not added yet'}</button></div>` : ''}
       <div class="list">${list.length ? list.map(memberCard).join('') : `<div class="empty">${I.users}<div>${all.length ? 'No one matches this filter' : 'No members added yet. Tap “Add” to add Karkunan, Rufaqa, Umeedwaran and Arkan — or add a membership request to Tanzeem from its Update screen.'}</div></div>`}</div>`;
     main.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { TZ.level = TZ.level === b.dataset.lv ? 'all' : b.dataset.lv; TZ.flag = ''; drawTanzeem(); });
@@ -907,6 +908,7 @@
     main.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => { TZ.flag = TZ.flag === b.dataset.flag ? '' : b.dataset.flag; drawTanzeem(); });
     main.querySelectorAll('[data-mem]').forEach(b => b.onclick = e => { if (!e.target.closest('a')) openMember(TZ.members.find(m => m.id === b.dataset.mem)); });
     document.getElementById('addM').onclick = () => openMember(null);
+    const sva = document.getElementById('svallT'); if (sva) sva.onclick = () => saveAll(list, 'UET J Tanzeem' + (TZ.zone !== 'all' ? ' ' + TZ.zone : '') + (TZ.level !== 'all' ? ' ' + TZ.level : ''));
     const nis = document.getElementById('nis'); if (nis) nis.onclick = openNisaab;
     const q = document.getElementById('tq');
     q.oninput = () => { TZ.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const pos = q.selectionStart; drawTanzeem(); const n = document.getElementById('tq'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
@@ -927,7 +929,7 @@
       ${viaTags(m.via)}${m.source && !/^Organization/.test(m.source) ? `<div class="hint" style="text-align:left;margin-top:6px">Came through: ${esc(m.source)}</div>` : ''}
       ${bp ? `<div class="bp"><span>Syllabus for ${esc(bp.next)}: ${bp.done}/${bp.total}</span><div class="progress"><i style="width:${pct(bp.done, bp.total)}%"></i></div></div>` : ''}
       ${m.nextStep ? `<div class="inote">Next: ${esc(m.nextStep)}${m.nextDate ? ' · by ' + esc(fmtDate(m.nextDate)) : ''}</div>` : ''}
-      ${m.phone ? `<div class="actions"><a class="btn btn-call" href="tel:${esc(m.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(m.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a></div>` : ''}
+      ${m.phone ? `<div class="actions"><a class="btn btn-call" href="tel:${esc(m.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(m.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>${svBtn(m)}</div>` : ''}
     </div>`;
   }
   function memberUnits() {
@@ -1288,7 +1290,7 @@
       ${isAdmin() && !p.member ? `<div class="moved">${(p.moved || []).length ? 'Moved to: ' + p.moved.map(z => `<b>${esc(z)}</b>`).join(' + ') : `<span>Not moved yet · belongs to <b>${esc(p.zone || '—')}</b></span>`}</div>` : ''}
       ${p.note ? `<div class="inote">${esc(p.note)}</div>` : ''}
       ${moveBtns(p)}
-      ${p.phone && !p.member ? `<div class="actions"><a class="btn btn-call" href="tel:${esc(p.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(p.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a></div>` : ''}
+      ${p.phone && !p.member ? `<div class="actions"><a class="btn btn-call" href="tel:${esc(p.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(p.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>${svBtn(p)}</div>` : ''}
     </div>`;
   }
   function openPerson(p, after) {
@@ -1383,6 +1385,42 @@
   }
 
 
+
+  // ---------- save to phone contacts ----------
+  // Name formula: "Full Name CS-26 KSK UET J" (KSK only for KSK campus); no reg → "Full Name UET J"
+  const isKskP = o => o && (o.zone === 'KSK Campus' || /ksk|kala|kaku|new campus/i.test(o.campus || '') || /\(KSK\)/.test(o.dept || '') || /\(KSK\)/.test(o.hostel || ''));
+  function regTag(reg) {
+    const u = String(reg || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+    let m = u.match(/^(\d{2,4})\s*(?:S\s+)?([A-Z]+)\s*\d+/), yr, code;
+    if (m) { yr = m[1]; code = m[2]; if (code.length > 2 && /^\d{2,4}[\s-]*s[A-Z]/.test(String(reg).trim())) code = code.slice(1); }
+    else { m = u.match(/^([A-Z]+)\s*(\d{4})\s*\d+/); if (m) { code = m[1]; yr = m[2]; } }
+    return code && yr ? code + '-' + yr.slice(-2) : '';
+  }
+  function contactName(o) {
+    const nm = String(o.name || '').replace(/\s+/g, ' ').trim();
+    return [nm, regTag(o.reg), isKskP(o) ? 'KSK' : '', 'UET J'].filter(Boolean).join(' ');
+  }
+  const intlPh = ph => { let d = String(ph || '').replace(/\D/g, ''); if (d.length === 10 && d[0] === '3') d = '92' + d; else if (d[0] === '0') d = '92' + d.slice(1); return d ? '+' + d : ''; };
+  const vEsc = t => String(t).replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m);
+  const vcard = o => ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + vEsc(contactName(o)), 'N:' + vEsc(contactName(o)) + ';;;;', 'TEL;TYPE=CELL:' + intlPh(o.phone), 'END:VCARD'].join('\r\n');
+  function dlVcf(list, fname) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([list.map(vcard).join('\r\n') + '\r\n'], { type: 'text/vcard' }));
+    a.download = fname.replace(/[^\w .-]+/g, ' ').trim() + '.vcf'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+  function saveContact(o) {
+    if (!o || !o.phone) return toast('No phone number');
+    if (/Android/i.test(navigator.userAgent)) {
+      location.href = 'intent:#Intent;action=android.intent.action.INSERT;type=vnd.android.cursor.dir/contact;S.name=' + encodeURIComponent(contactName(o)) + ';S.phone=' + encodeURIComponent(o.phone) + ';i.phone_type=2;end';
+    } else dlVcf([o], contactName(o));
+  }
+  function saveAll(list, fname) {
+    list = (list || []).filter(o => o.phone);
+    if (!list.length) return toast('No phone numbers in this list');
+    dlVcf(list, fname); toast(list.length + ' contacts — open the downloaded file to save them all');
+  }
+  const svBtn = (o, cls) => o.phone ? `<button class="${cls || 'btn btn-sv'}" data-vc="${esc(JSON.stringify({ name: o.name, phone: o.phone, reg: o.reg, zone: o.zone, campus: o.campus, dept: o.dept, hostel: o.hostel }))}">${I.plus} Save contact</button>` : '';
+  document.addEventListener('click', e => { const b = e.target.closest('[data-vc]'); if (!b) return; e.preventDefault(); e.stopPropagation(); try { saveContact(JSON.parse(b.dataset.vc)); } catch (x) { toast('Could not open contact'); } }, true);
   // ---------- contact list (event people by zone) ----------
   const fixPh = p => { let d = String(p.phone || '').replace(/\D/g, ''); if (d.length === 10 && d[0] === '3') d = '0' + d; if (d.length === 12 && d.indexOf('92') === 0) d = '0' + d.slice(2); if (d) p.phone = d; return p; };
   const CL = { q: '', only: 'all', zone: 'all', event: 'all', open: {} };
@@ -1421,7 +1459,7 @@
   }
   function rowActions(p) {
     const out = [];
-    if (p.phone) out.push(`<a class="mvb c" href="tel:${esc(p.phone)}">${I.phone} Call</a><a class="mvb w" href="${waLink(p.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>`);
+    if (p.phone) out.push(`<a class="mvb c" href="tel:${esc(p.phone)}">${I.phone} Call</a><a class="mvb w" href="${waLink(p.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>${svBtn(p, 'mvb s')}`);
     if (p.member) return out.join('');
     const mv = p.moved || [];
     if (hasPerm('tanzeem')) out.push(`<button class="mvb t" data-tz="${esc(p.pid)}">${I.users} Move to Tanzeem</button>`);
@@ -1445,6 +1483,7 @@
         <div class="kpi"><b>${notIn.filter(p => p.status === 'Interested').length}</b><span>Interested</span></div>
       </div>
       <div class="toolbar"><div class="search">${I.search}<input class="input" id="cq" placeholder="Search name, reg. no., phone" value="${esc(CL.q)}"></div><button class="btn btn-sm btn-call" id="csv" style="flex:none">${I.download} Excel</button></div>
+      ${clRows().some(p => p.phone) ? `<button class="btn btn-sv btn-block" id="svall" style="margin:-4px 0 12px">${I.plus} Save all ${clRows().filter(p => p.phone).length} to phone contacts</button>` : ''}
       ${!evMode && EV.events.length > 1 ? `<div class="chips">${EV.events.map(e => `<button class="chip" data-gev="${esc(e.name)}">${esc(evShort(e.name))}</button>`).join('')}</div>` : ''}
       <div class="chips">${[['all', 'Everyone'], ['not', 'Not contacted'], ['done', 'Contacted']].map(([k, l]) => `<button class="chip ${CL.only === k ? 'on' : ''}" data-only="${k}">${l}</button>`).join('')}</div>
       ${isAdmin() && zonesAll.length > 1 ? `<div class="chips">${['all', ...zonesAll].map(z => `<button class="chip ${CL.zone === z ? 'on' : ''}" data-cz="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}<span class="n">${z === 'all' ? base.length : base.filter(p => clZone(p) === z).length}</span></button>`).join('')}</div>` : ''}
@@ -1462,6 +1501,7 @@
     main.querySelectorAll('[data-cp]').forEach(r => r.onclick = e => { if (e.target.closest('a,button')) return; openPerson(EV.people.find(p => p.pid === r.dataset.cp), drawContacts); });
     main.querySelectorAll('[data-mv]').forEach(b => b.onclick = e => { e.stopPropagation(); const p = EV.people.find(x => x.pid === b.dataset.pid); if (b.dataset.mv === 'hostel' && !p.hostel) return openPerson(p, drawContacts); movePeople([p], b.dataset.mv, '', drawContacts); });
     main.querySelectorAll('[data-tz]').forEach(b => b.onclick = e => { e.stopPropagation(); toTanzeem(EV.people.find(x => x.pid === b.dataset.tz), drawContacts); });
+    const sva0 = document.getElementById('svall'); if (sva0) sva0.onclick = () => saveAll(clRows(), (CL.event === 'all' ? 'UET J participants' : CL.event) + (CL.zone !== 'all' ? ' ' + CL.zone : ''));
     document.getElementById('csv').onclick = () => {
       const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
       const lines = [['Zone', 'Name', 'Department', 'Reg No', 'Phone', 'Hostel', 'Events', 'Contact status', 'In Tanzeem', 'Note'].map(q).join(',')]

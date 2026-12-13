@@ -451,3 +451,5 @@ span.chip{cursor:default}
 .arow:hover{border-color:var(--blue)}.arow b{display:block;font-size:14px}.arow small{color:var(--muted);font-size:12px}
 .pmatch{margin-top:10px;background:#fff8e6;border:1px dashed #e0b44a;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .pmatch .btn{background:var(--green-soft);color:var(--green);flex:none}
+
+.btn-sv{background:#eaf1ff;color:#1d4fb8}.mvb.s{background:#eaf1ff;color:#1d4fb8}.mvb.s svg{width:13px;height:13px}
