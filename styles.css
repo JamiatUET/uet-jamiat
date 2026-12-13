@@ -419,3 +419,6 @@ span.chip{cursor:default}
 .moved{font-size:12px;color:var(--muted);margin-top:8px}.moved b{color:var(--ink-1)}
 .clr{grid-template-columns:1.4fr 1fr .9fr 1.5fr 1.1fr}
 @media (max-width:760px){.clr{grid-template-columns:1fr auto}.clr .ct{align-items:flex-end}}
+.mvb.t{background:var(--green-soft);color:var(--green)}
+.lvpick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.lvpick .btn{padding:16px 10px;font-size:15px}

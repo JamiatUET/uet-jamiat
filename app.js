@@ -1278,12 +1278,11 @@
       <div class="field"><label>Status</label><div class="opts">${EV.statuses.map(st => `<button class="opt ${st === chosen ? 'on' : ''}" data-st="${esc(st)}">${esc(st)}</button>`).join('')}</div></div>
       ${!isAdmin() && !p.member && !(p.moved || []).includes('Hostel Zone') && S.user.zone !== 'Hostel Zone' && S.user.zone !== 'KSK Campus' ? `<div class="field"><label>Hostel (if he lives in one)</label><div style="display:flex;gap:8px"><select class="input" id="phs"><option value="">Choose hostel</option>${((S.meta && S.meta.units) || []).filter(u => u.type === 'Hostel' && u.campus !== 'KSK').map(u => `<option ${u.name === p.hostel ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select><button class="btn btn-mv h" id="pmh" style="flex:none">Move to Hostel Zone</button></div></div>` : ''}
       ${isAdmin() && !p.member ? `<div class="field"><label>Department's block</label>${sel('pzn', zoneOrder(), p.zone)}</div>
-        <div class="field"><label>Moved to (Zone Nazims see only these)</label><div class="opts">${(p.moved || []).map(z => `<button class="opt on" data-unmv="${esc(z)}">${esc(z)} ✕</button>`).join('') || '<span class="hint">Not moved yet</span>'}</div></div>
-        <div class="actions" style="margin:-4px 0 14px">${canBlock(p) && !(p.moved || []).includes(p.zone) ? `<button class="btn btn-mv" id="pmb">${I.send} Move to ${esc(p.zone)}</button>` : ''}</div>
+        ${(p.moved || []).length ? `<div class="field"><label>Also shared with</label><div class="opts">${p.moved.map(z => `<button class="opt on" data-unmv="${esc(z)}">${esc(z)} ✕</button>`).join('')}</div></div>` : ''}
         <div class="field"><label>Hostel</label><div style="display:flex;gap:8px"><select class="input" id="phs"><option value="">Day scholar / not known</option>${((S.meta && S.meta.units) || []).filter(u => u.type === 'Hostel' && u.campus !== 'KSK').map(u => `<option ${u.name === p.hostel ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select><button class="btn btn-mv h" id="pmh" style="flex:none">Move to Hostel Zone</button></div></div>` : ''}
       <div class="field"><label>Notes</label><textarea class="input" id="pn">${esc(p.note || '')}</textarea></div>
       <button class="btn btn-navy btn-block" id="ps">Save</button>
-      ${!p.member && hasPerm('tanzeem') ? `<button class="btn btn-block" style="background:var(--green-soft);color:var(--green);margin-top:10px" id="ptz">${I.users} Add to Tanzeem as Karkun</button>` : ''}`);
+      ${!p.member && hasPerm('tanzeem') ? `<button class="btn btn-block" style="background:var(--green-soft);color:var(--green);margin-top:10px" id="ptz">${I.users} Move to Tanzeem</button>` : ''}`);
     s.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { chosen = b.dataset.st; s.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); });
     s.querySelector('#ps').onclick = async () => {
       const z = s.querySelector('#pzn');
@@ -1292,10 +1291,7 @@
     const pmb = s.querySelector('#pmb'); if (pmb) pmb.onclick = async () => { const z = s.querySelector('#pzn'); if (z && z.value !== p.zone) { await api('updatePerson', { pid: p.pid, zone: z.value }); p.zone = z.value; } s.remove(); movePeople([p], 'block', '', after); };
     const pmh = s.querySelector('#pmh'); if (pmh) pmh.onclick = () => { const h = s.querySelector('#phs').value; if (!h) return toast('Choose the hostel first'); s.remove(); movePeople([p], 'hostel', h, after); };
     s.querySelectorAll('[data-unmv]').forEach(b => b.onclick = () => { if (!window.confirm('Remove from ' + b.dataset.unmv + '?')) return; s.remove(); movePeople([p], 'remove:' + b.dataset.unmv, '', after); });
-    const ptz = s.querySelector('#ptz'); if (ptz) ptz.onclick = async () => {
-      ptz.disabled = true;
-      try { const j = await api('personToMember', { pid: p.pid }); p.member = { id: j.id, level: 'Karkun', status: 'Active' }; p.status = 'Joined'; s.remove(); toast('Added to Tanzeem'); after(); } catch (e) { toast(e.message); ptz.disabled = false; }
-    };
+    const ptz = s.querySelector('#ptz'); if (ptz) ptz.onclick = () => { s.remove(); toTanzeem(p, after); };
   }
   function openEventEdit(e) {
     const s = sheet(`<h3>${esc(e.name)}</h3><div class="subt">Cost is only visible to Nazim-e-Jamia and is used for cost per new member.</div>
@@ -1377,7 +1373,7 @@
   }
   const isMoved = p => (p.moved || []).length > 0;
   function clBase() {
-    return EV.people.filter(p => (CL.event === 'all' ? !p.member && p.status !== 'Joined' : p.parts.some(x => x.e === CL.event)));
+    return EV.people.filter(p => (CL.event === 'all' ? (!p.member && p.status !== 'Joined') || p._justMoved : p.parts.some(x => x.e === CL.event)));
   }
   function clRows() {
     return clBase().filter(p => {
@@ -1391,13 +1387,21 @@
   }
   // which section a row is shown under: admin → department block; zone nazim → their own zone
   const clZone = p => isAdmin() ? (p.zone || 'Others') : S.user.zone;
+  function toTanzeem(p, after) {
+    const s = sheet(`<h3>Move ${esc(p.name)} to Tanzeem</h3><div class="subt">What has he become?</div>
+      <div class="lvpick">${LEVELS.map(l => `<button class="btn ${LEVEL_CLASS[l]}" data-lvp="${l}"><b>${l === 'Umeedwar' ? 'Umeedwar-e-Rukniyat' : l}</b></button>`).join('')}</div>`);
+    s.querySelectorAll('[data-lvp]').forEach(b => b.onclick = async () => {
+      s.querySelectorAll('[data-lvp]').forEach(x => x.disabled = true);
+      try { const j = await api('personToMember', { pid: p.pid, level: b.dataset.lvp }); p.member = { id: j.id, level: b.dataset.lvp, status: 'Active' }; p.status = 'Joined'; p._justMoved = true; s.remove(); toast(p.name + ' added to Tanzeem as ' + b.dataset.lvp); (after || drawContacts)(); }
+      catch (e) { toast(e.message); s.querySelectorAll('[data-lvp]').forEach(x => x.disabled = false); }
+    });
+  }
   function rowActions(p) {
     if (p.member) return '';
     const mv = p.moved || [], out = [];
-    if (isAdmin() && canBlock(p) && !mv.includes(p.zone)) out.push(`<button class="mvb" data-mv="block" data-pid="${esc(p.pid)}">${I.send} Move to ${esc(p.zone.replace(' Zone', ''))}</button>`);
+    if (hasPerm('tanzeem')) out.push(`<button class="mvb t" data-tz="${esc(p.pid)}">${I.users} Move to Tanzeem</button>`);
     const ksk = p.zone === 'KSK Campus' || /ksk|kala|kaku/i.test(p.campus || '');
-    const inBlock = mv.length > 0;
-    if (inBlock && !ksk && !mv.includes('Hostel Zone') && p.zone !== 'Girls' && p.zone !== 'Others' && (isAdmin() || S.user.zone !== 'Hostel Zone'))
+    if (!(ksk || mv.includes('Hostel Zone') || ['Girls', 'Others', 'Hostel Zone'].includes(p.zone) || (!isAdmin() && S.user.zone === 'Hostel Zone')))
       out.push(`<button class="mvb h" data-mv="hostel" data-pid="${esc(p.pid)}">${I.send} Move to Hostel Zone</button>`);
     return out.join('');
   }
@@ -1406,34 +1410,33 @@
     const zonesAll = [...new Set(base.map(clZone))].sort((a, b) => zoneOrder().indexOf(a) - zoneOrder().indexOf(b));
     const order = zonesAll.filter(z => rows.some(p => clZone(p) === z));
     const notIn = base.filter(p => !p.member), notC = notIn.filter(p => p.status === 'Not contacted').length;
-    const unmoved = notIn.filter(p => !isMoved(p) && canBlock(p));
+
     const main = document.querySelector('.main');
     main.innerHTML = `
       <div class="kpis">
         ${evMode ? `<div class="kpi blue"><b>${base.length}</b><span>Took part</span></div><div class="kpi green"><b>${base.length - notIn.length}</b><span>In Tanzeem</span></div>`
           : `<div class="kpi blue"><b>${notIn.length}</b><span>Not yet in Tanzeem</span></div><div class="kpi green"><b>${notIn.length - notC}</b><span>Contacted</span></div>`}
         <div class="kpi red"><b>${notC}</b><span>Not contacted</span></div>
-        ${isAdmin() ? `<div class="kpi"><b>${unmoved.length}</b><span>Not moved to a block</span></div>` : `<div class="kpi"><b>${notIn.filter(p => p.status === 'Interested').length}</b><span>Interested</span></div>`}
+        <div class="kpi"><b>${notIn.filter(p => p.status === 'Interested').length}</b><span>Interested</span></div>
       </div>
       <div class="toolbar"><div class="search">${I.search}<input class="input" id="cq" placeholder="Search name, reg. no., phone" value="${esc(CL.q)}"></div><button class="btn btn-sm btn-call" id="csv" style="flex:none">${I.download} Excel</button></div>
       ${!evMode && EV.events.length > 1 ? `<div class="chips">${EV.events.map(e => `<button class="chip" data-gev="${esc(e.name)}">${esc(evShort(e.name))}</button>`).join('')}</div>` : ''}
-      <div class="chips">${[['all', 'Everyone'], ['not', 'Not contacted'], ['done', 'Contacted']].concat(isAdmin() ? [['unmoved', 'Not moved yet']] : []).map(([k, l]) => `<button class="chip ${CL.only === k ? 'on' : ''}" data-only="${k}">${l}</button>`).join('')}</div>
+      <div class="chips">${[['all', 'Everyone'], ['not', 'Not contacted'], ['done', 'Contacted']].map(([k, l]) => `<button class="chip ${CL.only === k ? 'on' : ''}" data-only="${k}">${l}</button>`).join('')}</div>
       ${isAdmin() && zonesAll.length > 1 ? `<div class="chips">${['all', ...zonesAll].map(z => `<button class="chip ${CL.zone === z ? 'on' : ''}" data-cz="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}<span class="n">${z === 'all' ? base.length : base.filter(p => clZone(p) === z).length}</span></button>`).join('')}</div>` : ''}
-      ${isAdmin() && unmoved.length ? `<div class="actions" style="margin:0 0 12px"><button class="btn btn-call" id="bulkB">${I.send} Move all ${unmoved.length} to their blocks</button></div>` : ''}
-      ${!isAdmin() && !rows.length && !base.length ? `<div class="empty">${I.users}<div>Nobody has been moved to your zone yet. Nazim-e-Jamia moves event participants to their department's block.</div></div>` : ''}
+      ${!rows.length ? `<div class="empty">${I.users}<div>No one here yet</div></div>` : ''}
       ${order.map(z => { const list = rows.filter(p => clZone(p) === z).sort((a, b) => (!!a.member - !!b.member) || (a.status === 'Not contacted' ? 0 : 1) - (b.status === 'Not contacted' ? 0 : 1) || (a.dept || 'zzz').localeCompare(b.dept || 'zzz') || a.name.localeCompare(b.name)); const open = CL.open[z] !== false; return `
         <div class="clz"><button class="clh" data-tg="${esc(z)}"><b>${esc(z)}</b><span>${list.length} people · ${list.filter(p => !p.member && p.status === 'Not contacted').length} not contacted</span><i>${open ? '−' : '+'}</i></button>
         ${open ? `<div class="clt"><div class="clr head"><span>Name</span><span>Department</span><span>Reg. no.</span><span>Events</span><span>Contact</span></div>
           ${list.map(p => `<div class="clr" data-cp="${esc(p.pid)}"><span class="nm"><b>${esc(p.name || '—')}</b>${p.phone ? `<a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ''}${p.hostel ? `<small>${esc(p.hostel)}</small>` : ''}</span><span class="dp">${esc(p.dept || '—')}</span><span class="rg">${esc(p.reg || '—')}</span>
             <span class="ev">${p.parts.map(x => `<i>${esc(evShort(x.e))} · ${esc(x.l)}</i>`).join('')}</span>
-            <span class="ct">${p.member ? `<em class="status lvpill ${LEVEL_CLASS[p.member.level]}">${esc(p.member.level)}</em>` : `<em class="status ${ST_P[p.status] || 'st-closed'}">${esc(p.status)}</em>`}${isAdmin() && !p.member ? `<small class="mvd">${isMoved(p) ? 'In ' + p.moved.map(esc).join(' + ') : 'Not moved'}</small>` : ''}${rowActions(p)}</span></div>`).join('')}</div>` : ''}</div>`; }).join('')}`;
+            <span class="ct">${p.member ? `<em class="status lvpill ${LEVEL_CLASS[p.member.level]}">${esc(p.member.level)}</em>` : `<em class="status ${ST_P[p.status] || 'st-closed'}">${esc(p.status)}</em>`}${(p.moved || []).includes('Hostel Zone') && !p.member ? `<small class="mvd">Also in Hostel Zone</small>` : ''}${rowActions(p)}</span></div>`).join('')}</div>` : ''}</div>`; }).join('')}`;
     main.querySelectorAll('[data-only]').forEach(b => b.onclick = () => { CL.only = b.dataset.only; drawContacts(); });
     main.querySelectorAll('[data-cz]').forEach(b => b.onclick = () => { CL.zone = b.dataset.cz; drawContacts(); });
     main.querySelectorAll('[data-gev]').forEach(b => b.onclick = () => { CL.zone = 'all'; CL.only = 'all'; location.hash = '#/app/contacts/' + encodeURIComponent(b.dataset.gev); });
     main.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { CL.open[b.dataset.tg] = CL.open[b.dataset.tg] === false; drawContacts(); });
     main.querySelectorAll('[data-cp]').forEach(r => r.onclick = e => { if (e.target.closest('a,button')) return; openPerson(EV.people.find(p => p.pid === r.dataset.cp), drawContacts); });
     main.querySelectorAll('[data-mv]').forEach(b => b.onclick = e => { e.stopPropagation(); const p = EV.people.find(x => x.pid === b.dataset.pid); if (b.dataset.mv === 'hostel' && !p.hostel) return openPerson(p, drawContacts); movePeople([p], b.dataset.mv, '', drawContacts); });
-    const bb = document.getElementById('bulkB'); if (bb) bb.onclick = () => { if (window.confirm('Move ' + unmoved.length + ' people to their department\'s block? Each Zone Nazim will then see them.')) movePeople(unmoved, 'block', '', drawContacts); };
+    main.querySelectorAll('[data-tz]').forEach(b => b.onclick = e => { e.stopPropagation(); toTanzeem(EV.people.find(x => x.pid === b.dataset.tz), drawContacts); });
     document.getElementById('csv').onclick = () => {
       const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
       const lines = [['Zone', 'Name', 'Department', 'Reg No', 'Phone', 'Hostel', 'Events', 'Contact status', 'In Tanzeem', 'Note'].map(q).join(',')]
