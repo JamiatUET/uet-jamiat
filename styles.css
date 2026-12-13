@@ -455,3 +455,8 @@ span.chip{cursor:default}
 .btn-sv{background:#eaf1ff;color:#1d4fb8}.mvb.s{background:#eaf1ff;color:#1d4fb8}.mvb.s svg{width:13px;height:13px}
 
 #rfBtn.spin svg{animation:rfspin .9s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}
+/* cards: buttons wrap on phones — Call / WhatsApp / Save in one row, Update full width below */
+.actions{flex-wrap:wrap}
+.actions .btn{flex:1 1 28%;min-width:0;white-space:nowrap;padding:10px 6px;font-size:13.5px}
+.actions .btn-upd{flex-basis:100%}
+.actions .btn svg{flex:none}

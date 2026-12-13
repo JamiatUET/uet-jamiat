@@ -15,7 +15,7 @@
   const DEFAULT_ZONES = ['Main Block Zone', 'Annexe Block Zone', 'Chemical Zone', 'KSK Campus'];
   const SPECIAL = ['Girls', 'Others'];
   const realZones = () => (S.meta && S.meta.zones) || DEFAULT_ZONES;
-  const zoneOrder = () => realZones().concat(SPECIAL);
+  const zoneOrder = () => [...new Set(realZones().concat(SPECIAL))];
   const PERM_LABELS = { requests: 'Membership requests', tanzeem: 'Tanzeem', reports: 'Monthly reports', finance: 'Finance', media: 'Media' };
   const ROLE_LABELS = { admin: 'Nazim-e-Jamia (full access)', zone: 'Nazim Zone', member: 'Member' };
   const NEW = 'New';
@@ -430,7 +430,7 @@
   }
   async function fetchList() {
     const j = await api('list');
-    S.items = j.items || []; S.statuses = j.statuses || []; S.lateHours = j.lateHours || 48;
+    S.items = (j.items || []).filter(a => a.status !== 'Already in Tanzeem'); S.statuses = j.statuses || []; S.lateHours = j.lateHours || 48;
   }
   const roleText = () => isAdmin() ? 'Nazim-e-Jamia' : 'Nazim — ' + (S.user.zone || '');
 
@@ -496,8 +496,7 @@
         <div class="search">${I.search}<input class="input" id="q" placeholder="Search name, phone or reg. no." value="${esc(S.q)}"></div>
         <button class="icon-btn" style="background:#fff;color:var(--ink-1);box-shadow:var(--shadow);width:46px;height:46px" id="rf" aria-label="Refresh">${I.refresh}</button>
       </div>
-      ${isAdmin() ? `<div class="seg">${[['zones', 'Zones'], ['girls', 'Girls'], ['others', 'Others']].map(([k, l]) => `<button class="${S.section === k ? 'on' : ''}" data-sec="${k}">${l}<span>${cnt(k)}</span></button>`).join('')}</div>
-      ${S.section === 'girls' ? '<div class="notice">Visible to Nazim-e-Jamia and the Girls Zone Nazim. Detected from a Gender answer, or from the first name when the form has none — please verify, and move any mistakes to the right zone.</div>' : ''}
+      ${isAdmin() ? `<div class="seg">${[['zones', 'Zones'], ['others', 'Others']].map(([k, l]) => `<button class="${S.section === k ? 'on' : ''}" data-sec="${k}">${l}<span>${cnt(k)}</span></button>`).join('')}</div>
       ${S.section === 'others' ? '<div class="notice">Applicants from other campuses, or whose department could not be identified from the registration number. Move them to a zone or remove them.</div>' : ''}` : ''}
       ${isAdmin() && S.section === 'zones' && zones.length > 1 ? `<div class="chips">${['all', ...zones].map(z => `<button class="chip ${S.zoneFilter === z ? 'on' : ''}" data-z="${esc(z)}">${z === 'all' ? 'All zones' : esc(z)}</button>`).join('')}</div>` : ''}
       <div class="chips">${FILTERS.map(([k, l]) => { const n = count(k); return (n || ['all', 'new', 'late'].includes(k)) ? `<button class="chip ${S.filter === k ? 'on' : ''}" data-f="${esc(k)}">${l}<span class="n">${n}</span></button>` : ''; }).join('')}</div>
@@ -510,7 +509,7 @@
     q.oninput = () => { S.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const pos = q.selectionStart; drawJoining(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
     document.getElementById('rf').onclick = renderJoining;
   }
-  function sectionOf(a) { return a.zone === 'Girls' ? 'girls' : a.zone === 'Others' ? 'others' : 'zones'; }
+  function sectionOf(a) { return a.zone === 'Others' ? 'others' : 'zones'; }
   function inSection(a) { return !isAdmin() || sectionOf(a) === S.section; }
   function bindCards(root) {
     root.querySelectorAll('[data-upd]').forEach(b => b.onclick = () => openUpdate(b.dataset.upd));
@@ -522,8 +521,7 @@
   const viaTags = v => (v && v.length) ? `<div class="tags via">${v.map(x => `<span>${I.star} ${esc(String(x.e).replace(/\s*20\d\d\s*/, ' ').replace(/Engineers? Leadership Camp/i, 'ELC').trim())} · ${esc(x.l)}</span>`).join('')}</div>` : '';
   async function mergeApp(id, mid) {
     const a = S.items.find(x => x.id === id);
-    if (!window.confirm('Is ' + (a ? a.name : '') + ' the same person as ' + (a && a.possible ? a.possible.name : '') + ' in Tanzeem? His registration no., phone and email will be added to the Tanzeem record.')) return;
-    try { const j = await api('mergeApp', { id, memberId: mid }); toast('Linked to ' + j.name + ' (' + j.level + ')'); a.status = 'Already in Tanzeem'; a.possible = null; a.note = 'Already in Tanzeem as ' + j.level; drawJoining(); } catch (e) { toast(e.message); }
+    try { const j = await api('mergeApp', { id, memberId: mid }); toast('Linked to ' + j.name + ' (' + j.level + ') — moved to Tanzeem'); S.items = S.items.filter(x => x.id !== id); drawJoining(); } catch (e) { toast(e.message); }
   }
   function card(a) {
     const late = isLate(a);
@@ -539,7 +537,7 @@
         ${a.phone ? `<a class="btn btn-call" href="tel:${esc(a.phone)}">${I.phone} Call</a><a class="btn btn-wa" href="${waLink(a.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a>${svBtn(a)}` : ''}
         <button class="btn btn-upd" data-upd="${esc(a.id)}">${I.check} Update</button>
       </div>
-      ${isAdmin() && sectionOf(a) !== 'zones' ? `<div class="actions"><button class="btn btn-move" data-move="${esc(a.id)}">${I.sitemap} Move to zone</button><button class="btn btn-rm" data-rm="${esc(a.id)}">${I.trash} Remove</button></div>` : ''}</div>`;
+      ${isAdmin() && (sectionOf(a) !== 'zones' || a.zone === 'Girls') ? `<div class="actions"><button class="btn btn-move" data-move="${esc(a.id)}">${I.sitemap} Move to zone</button><button class="btn btn-rm" data-rm="${esc(a.id)}">${I.trash} Remove</button></div>` : ''}</div>`;
   }
 
   // ---------- sheets ----------
@@ -566,7 +564,7 @@
       ${hasPerm('tanzeem') ? `<button class="btn btn-block" style="background:var(--green-soft);color:var(--green);margin-top:10px" id="toTz">${I.users} Add to Tanzeem as Karkun</button>` : ''}`);
     const toTz = s.querySelector('#toTz'); if (toTz) toTz.onclick = async () => {
       toTz.disabled = true;
-      try { await api('fromApplication', { id }); toast('Added to Tanzeem as Karkun'); toTz.textContent = 'Added to Tanzeem'; } catch (e) { toast(e.message); toTz.disabled = false; }
+      try { await api('fromApplication', { id }); toast('Added to Tanzeem as Karkun — removed from requests'); S.items = S.items.filter(x => x.id !== id); s.remove(); drawJoining(); } catch (e) { toast(e.message); toTz.disabled = false; }
     };
     s.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { chosen = b.dataset.st; s.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); });
     s.querySelector('#us').onclick = async () => {
@@ -776,7 +774,7 @@
   }
   function drawStructure() {
     const view = S.orgView || (window.innerWidth >= 900 ? 'chart' : 'list');
-    const zones = ORG.zones.filter(z => z.active && z.name !== 'Girls');
+    const zones = ORG.zones.filter(z => z.active);
     const units = ORG.units.filter(u => zones.some(z => z.name === u.zone));
     const totalNazm = units.filter(u => u.nazm).length;
     const tl = { Karkun: 0, Rafiq: 0, Umeedwar: 0, Rukn: 0 };
@@ -816,8 +814,8 @@
     const s = zoneStats(z);
     const groups = [['Department', 'Departments'], ['Hostel', 'Hostels']].map(([t, l]) => [l, s.us.filter(u => u.type === t)]).filter(g => g[1].length);
     return `<div class="onode zone">
-      <div class="zh" ${isAdmin() ? `data-zedit="${esc(z.name)}"` : ''}><b>${esc(z.name)}</b><small>${z.nazim ? 'Nazim: ' + esc(z.nazim) : 'Nazim not set'}</small></div>
-      <div class="zcov"><span>${s.nazm}/${s.us.length} units</span><div class="progress"><i style="width:${pct(s.nazm, s.us.length)}%"></i></div></div>
+      <div class="zh" ${isAdmin() ? `data-zedit="${esc(z.name)}"` : ''}><b>${esc(z.name === 'Girls' ? 'Girls Zone' : z.name)}</b><small>${z.nazim ? 'Nazim: ' + esc(z.nazim) : 'Nazim not set'}</small></div>
+      ${s.us.length ? `<div class="zcov"><span>${s.nazm}/${s.us.length} units</span><div class="progress"><i style="width:${pct(s.nazm, s.us.length)}%"></i></div></div>` : `<div class="zcov">General zone${(z.campus || '') === 'All' ? ' · both campuses' : ''}</div>`}
       <div class="zlv">${LEVELS.slice().reverse().map(l => `<span class="${LEVEL_CLASS[l]}" title="${LEVEL_PLURAL[l]}">${l[0] === 'R' && l === 'Rukn' ? 'A' : l[0]} ${s.lv[l]}</span>`).join('')}</div>
       ${groups.map(([l, list]) => `${groups.length > 1 ? `<div class="ug">${l}</div>` : ''}${list.map(unitRow).join('')}`).join('')}
       ${isAdmin() ? `<button class="uadd" data-uadd="${esc(z.name)}">${I.plus} Add unit</button>` : ''}
@@ -831,19 +829,18 @@
       <div class="zcov" style="padding-top:8px">All girls of both campuses — not assigned to any block.</div></div>`;
   }
   function chartHtml(jamia, shoba, zones) {
-    const campuses = ['Main', 'KSK'].map(c => [c, zones.filter(z => (z.campus || 'Main') === c)]).filter(c => c[1].length);
+    const campuses = ['Main', 'KSK', 'All'].map(c => [c, zones.filter(z => (['KSK', 'All'].includes(z.campus) ? z.campus : 'Main') === c)]).filter(c => c[1].length);
     return `<div class="org-scroll"><ul class="tree"><li>
       <div class="onode root"><img src="jamiat.png" alt=""><b>Jamiat UET</b>${jamia.map(posLine).join('')}</div>
       <ul>
         <li><div class="onode mid">Shoba-jaat</div><ul><li><div class="onode shoba">${shoba.map(p => `<div class="srow" data-pos="${esc(p.position)}"><b>${esc(p.position)}</b><small>${esc(p.name || 'Not assigned')}</small></div>`).join('')}${isAdmin() ? `<button class="uadd" id="addPos2">${I.plus} Add shoba</button>` : ''}</div></li></ul></li>
-        ${campuses.map(([c, zs]) => `<li><div class="onode mid">${c === 'KSK' ? 'KSK (New) Campus' : 'Main Campus'}</div><ul>${zs.map(z => `<li>${zoneBox(z)}</li>`).join('')}</ul></li>`).join('')}
-        ${ORG.girls ? `<li><div class="onode mid">Girls</div><ul><li>${girlsBox()}</li></ul></li>` : ''}
+        ${campuses.map(([c, zs]) => `<li><div class="onode mid">${c === 'KSK' ? 'KSK (New) Campus' : c === 'All' ? 'Both campuses' : 'Main Campus'}</div><ul>${zs.map(z => `<li>${zoneBox(z)}</li>`).join('')}</ul></li>`).join('')}
       </ul></li></ul></div>
       <div class="hint">Swipe sideways to see the whole chart.</div>`;
   }
   function listHtml(jamia, shoba, zones) {
     return `<div class="acard" style="margin-bottom:12px"><b>Jamiat UET</b><div class="poslist">${jamia.concat(shoba).map(posLine).join('')}</div></div>
-      <div class="zlist">${zones.map(zoneBox).join('')}${ORG.girls ? girlsBox() : ''}</div>
+      <div class="zlist">${zones.map(zoneBox).join('')}</div>
       ${isAdmin() ? `<button class="btn btn-call btn-block" id="addPos" style="margin-top:12px">${I.plus} Add shoba / position</button>` : ''}`;
   }
   function openUnit(u, zone) {
@@ -1589,7 +1586,7 @@
   }
   async function openCompose() {
     if (!MS.people.length) { try { MS.people = (await api('msgPeople')).people || []; } catch (e) { return toast(e.message); } await loadMeta(); }
-    const zones = isAdmin() ? realZones().concat(['Girls']) : [S.user.zone];
+    const zones = isAdmin() ? [...new Set(realZones().concat(['Girls']))] : [S.user.zone];
     let kind = isAdmin() ? 'all' : 'zone', zone = zones[0], type = 'notice'; const pick = new Set();
     const s = sheet(`<h3>New message</h3><div class="subt">Goes to everyone in the group who has an app account.</div>
       <div class="field"><label>Send to</label><div class="opts" id="kinds">${(isAdmin() ? [['all', 'Whole Tanzeem']] : []).concat([['zone', isAdmin() ? 'A zone / block' : 'My zone team'], ['users', 'Specific people']]).map(([k, l]) => `<button class="opt ${k === kind ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div></div>
