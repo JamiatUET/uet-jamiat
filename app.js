@@ -651,28 +651,29 @@
     drawAccounts();
   }
   function drawAccounts() {
+    // every login belongs to one person; grouped by what that person can see
+    const GL = { jamia: 'Nazim-e-Jamia', zone: 'Zone Nazims', dept: 'Department & hostel Nazims', media: 'Media team' };
     const groups = {};
-    USERS.forEach(u => { const g = u.role === 'admin' ? 'Nazim-e-Jamia' : u.zone; (groups[g] = groups[g] || []).push(u); });
-    const order = ['Nazim-e-Jamia'].concat((S.meta && S.meta.allZones) || realZones());
-    Object.keys(groups).forEach(g => { if (order.indexOf(g) < 0) order.push(g); });
+    USERS.forEach(u => { const g = GL[accessOf(u)]; (groups[g] = groups[g] || []).push(u); });
+    const order = Object.values(GL);
     const main = document.querySelector('.main');
     main.innerHTML = `
       <div class="toolbar"><div class="greet" style="flex:1;margin:0">${USERS.length} account${USERS.length === 1 ? '' : 's'}</div>
         <button class="btn btn-blue" id="newUser">${I.plus} New account</button></div>
-      ${!isAdmin() ? `<div class="notice">You can create and manage member accounts for ${esc(S.user.zone)}.</div>` : ''}
+      <div class="notice">${isAdmin() ? 'Every login belongs to one person from Tanzeem. Choose the person, then what they can see.' : 'You can give app access to people of ' + esc(S.user.zone) + ' for their department or hostel.'}</div>
       ${order.filter(g => groups[g]).map(g => `<h3 class="h-sec">${esc(g)}</h3><div class="list">${groups[g].map(userCard).join('')}</div>`).join('')}`;
     document.getElementById('newUser').onclick = () => openUser(null);
     main.querySelectorAll('[data-user]').forEach(b => b.onclick = () => openUser(USERS.find(u => u.username === b.dataset.user)));
   }
   // access types: Jamia (everything) / Zone / Department or hostel / Media only — media can be added to Zone or Department
-  const ACCESS = { jamia: 'Nazim-e-Jamia · everything', zone: 'Zone', dept: 'Department / Hostel', media: 'Media only' };
+  const ACCESS = { jamia: 'Everything · Nazim-e-Jamia', zone: 'A whole zone · Nazim Zone', dept: 'Department / hostel', media: 'Media only' };
   const accessOf = u => u.role === 'admin' ? 'jamia' : u.role === 'zone' ? 'zone' : ((u.perms || []).length === 1 && u.perms[0] === 'media') ? 'media' : 'dept';
   function userCard(u) {
     const t = accessOf(u), media = t !== 'jamia' && t !== 'media' && (u.perms || []).indexOf('media') >= 0;
-    const scope = t === 'jamia' ? 'Full access' : t === 'zone' ? 'Whole ' + u.zone : t === 'media' ? 'Media screens only' : (u.depts && u.depts.length ? u.depts.join(', ') : 'No department chosen');
+    const scope = t === 'jamia' ? 'Sees everything' : t === 'zone' ? 'Sees the whole ' + u.zone : t === 'media' ? 'Media screens only' : (u.depts && u.depts.length ? u.depts.join(', ') : 'No department chosen');
     return `<div class="acard" ${u.canEdit ? `data-user="${esc(u.username)}" style="cursor:pointer"` : ''}>
       <div class="row1"><div class="avatar">${esc(initials(u.name || u.username))}</div>
-        <div class="who"><b>${esc(u.name || u.username)}</b><span>@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</span></div>
+        <div class="who"><b>${esc(u.member ? u.member.name : (u.name || u.username))}</b><span>@${esc(u.username)}${u.member ? ' · ' + esc(u.member.level) + (u.member.dept ? ' · ' + esc(u.member.dept) : '') : (u.role !== 'admin' ? ' · not linked to Tanzeem' : '')}</span></div>
         <span class="status ${u.active ? 'st-good' : 'st-late'}">${u.active ? esc(ACCESS[t].split(' · ')[0]) : 'Paused'}</span></div>
       <div class="meta"><span>${esc(scope)}${media ? ' · + Media' : ''}</span>${u.pendingPassword ? '<span><i>First-time password not yet used</i></span>' : ''}</div></div>`;
   }
@@ -683,7 +684,9 @@
     let type = isNew ? (isAdmin() ? 'zone' : 'dept') : accessOf(u), media = (u.perms || []).indexOf('media') >= 0, pick = (u.depts || []).slice();
     const zones = [...new Set(((S.meta && S.meta.allZones) || realZones()))];
     const units = ((S.meta && S.meta.units) || []).filter(d => isAdmin() || d.zone === S.user.zone);
-    const s = sheet(`<h3>${isNew ? 'New account' : 'Edit account'}</h3><div class="subt">${isNew ? 'Create a login for a team member.' : '@' + esc(u.username)}</div>
+    let memberId = u.memberId || '';
+    const s = sheet(`<h3>${isNew ? 'Give app access' : 'Edit access'}</h3><div class="subt">${isNew ? 'Choose the person, then what they can see.' : '@' + esc(u.username)}</div>
+      <div class="field"><label>Person (from Tanzeem)</label><input class="input" id="fpq" placeholder="Search name or phone" autocomplete="off"><div id="fpl" class="plist"></div><div id="fpsel" class="subt"></div></div>
       <div class="field"><label>Full name</label><input class="input" id="fn" value="${esc(u.name || '')}"></div>
       <div class="field"><label>Username (used to sign in)</label><input class="input" id="fu" autocapitalize="none" value="${esc(u.username || '')}"></div>
       <div class="field"><label>Email (for password reset)</label><input class="input" id="fe" type="email" autocapitalize="none" value="${esc(u.email || '')}" placeholder="name@gmail.com"></div>
@@ -697,10 +700,30 @@
         <button class="btn ${u.active ? 'btn-rm' : 'btn-wa'}" id="fa">${u.active ? I.pause + ' Pause' : I.play + ' Activate'}</button>
         ${isAdmin() ? `<button class="btn btn-rm" id="fdel">${I.trash} Delete</button>` : ''}</div>` : ''}`);
     const box = s.querySelector('#scopeBox');
+    // person picker
+    let PEOPLE = [];
+    const showSel = () => { const m = PEOPLE.find(x => x.id === memberId); s.querySelector('#fpsel').innerHTML = m ? `${I.check} <b>${esc(m.name)}</b> · ${esc(m.level)}${m.dept ? ' · ' + esc(m.dept) : ''}${m.zone ? ' · ' + esc(m.zone) : ''} <button class="linkbtn" id="fpx">change</button>` : (memberId ? 'Linked to Tanzeem' : 'Not linked to anyone in Tanzeem yet'); const x = s.querySelector('#fpx'); if (x) x.onclick = () => { memberId = ''; showSel(); s.querySelector('#fpq').focus(); }; };
+    const pickPerson = m => {
+      memberId = m.id; s.querySelector('#fn').value = m.name; s.querySelector('#fpl').innerHTML = ''; s.querySelector('#fpq').value = '';
+      if (isNew && !s.querySelector('#fu').value) s.querySelector('#fu').value = m.name.toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 20);
+      if (isNew && m.email && !s.querySelector('#fe').value) s.querySelector('#fe').value = m.email;
+      // suggest access from their responsibility
+      const r = String(m.resp || ''), zr = ((S.meta && S.meta.allZones) || []).find(z => r.indexOf('Nazim ' + z) >= 0), ur = units.filter(d => r.indexOf('Nazim ' + d.name) >= 0).map(d => d.name);
+      if (isNew && zr && isAdmin()) { type = 'zone'; u.zone = zr; } else if (isNew && ur.length) { type = 'dept'; pick = ur; }
+      s.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x.dataset.t === type)); drawScope(); showSel();
+    };
+    api('members').then(j => { PEOPLE = j.members || []; const pre0 = isNew && memberId && PEOPLE.find(x => x.id === memberId); if (pre0) pickPerson(pre0); else showSel(); }).catch(() => { });
+    s.querySelector('#fpq').oninput = e => {
+      const q = e.target.value.toLowerCase().trim(); const box2 = s.querySelector('#fpl');
+      if (q.length < 2) { box2.innerHTML = ''; return; }
+      const hits = PEOPLE.filter(m => (m.name + ' ' + m.phone + ' ' + m.reg).toLowerCase().indexOf(q) >= 0).slice(0, 6);
+      box2.innerHTML = hits.map(m => `<button class="prow" data-pm="${esc(m.id)}"><b>${esc(m.name)}</b><span>${esc(m.level)}${m.dept ? ' · ' + esc(m.dept) : ''}${m.account ? ' · has @' + esc(m.account) : ''}</span></button>`).join('') || '<div class="subt">Not in Tanzeem — add them in Tanzeem first.</div>';
+      box2.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => pickPerson(PEOPLE.find(m => m.id === b.dataset.pm)));
+    };
     const drawScope = () => {
       if (self) { box.innerHTML = ''; return; }
       const mediaToggle = isAdmin() ? `<label class="switch"><input type="checkbox" id="fmd" ${media ? 'checked' : ''}> <span>Also in the media team</span></label>` : '';
-      if (type === 'zone') box.innerHTML = `<div class="field"><label>Zone</label><select class="input" id="fz">${zones.map(z => `<option ${u.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div><div class="subt" style="margin-top:-6px">Sees every department and hostel of this zone.</div>${mediaToggle}`;
+      if (type === 'zone') box.innerHTML = `<div class="field"><label>Which zone is this person the Nazim of?</label><select class="input" id="fz">${zones.map(z => `<option ${u.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div><div class="subt" style="margin-top:-6px">Sees every department and hostel of this zone.</div>${mediaToggle}`;
       else if (type === 'dept') {
         const pz = pick.length ? (units.find(d => d.name === pick[0]) || {}).zone : '';
         const byZone = {}; units.forEach(d => (byZone[d.zone] = byZone[d.zone] || []).push(d));
@@ -713,7 +736,7 @@
     s.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; s.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); drawScope(); });
     s.querySelector('#fs').onclick = async () => {
       const btn = s.querySelector('#fs');
-      const data = { original: isNew ? '' : u.username, name: s.querySelector('#fn').value, username: s.querySelector('#fu').value, email: s.querySelector('#fe').value };
+      const data = { original: isNew ? '' : u.username, name: s.querySelector('#fn').value, username: s.querySelector('#fu').value, email: s.querySelector('#fe').value, memberId };
       if (self) Object.assign(data, { role: u.role, zone: u.zone, perms: u.perms, depts: u.depts });
       else if (type === 'jamia') Object.assign(data, { role: 'admin', zone: 'ALL', perms: [], depts: [] });
       else if (type === 'zone') Object.assign(data, { role: 'zone', zone: s.querySelector('#fz').value, perms: ['requests', 'tanzeem', 'reports'].concat(media ? ['media'] : []), depts: [] });
@@ -1030,7 +1053,7 @@
       <div class="field"><label>Hostel (if a hostelite)</label><select class="input" id="mh"><option value="">Day scholar / not in hostel</option>${grp(hostels)}</select></div>
       <div class="field"><label>Designation / responsibilities</label><input class="input" id="mresp" value="${esc(m.resp)}" placeholder="Use “Assign responsibility” below"></div>
       ${!isNew && (isAdmin() || S.user.role === 'zone') ? `<div class="actions" style="margin:-4px 0 14px"><button class="btn btn-mv" id="masg">${I.star} Assign responsibility</button>${isAdmin() ? `<button class="btn btn-mv h" id="mtrf">${I.send} Transfer block</button>` : ''}</div>` : ''}
-      ${!isNew && isAdmin() ? `<button class="linkbtn" id="macc" style="margin:-6px 0 14px">${I.key} Give app access (create login)</button>` : ''}
+      ${!isNew && isAdmin() ? (m.account ? `<a class="linkbtn" href="#/app/accounts" style="margin:-6px 0 14px;display:inline-flex">${I.key} Has app access: @${esc(m.account)}</a>` : `<button class="linkbtn" id="macc" style="margin:-6px 0 14px">${I.key} Give app access</button>`) : ''}
       <div class="field"><label>Status</label>${sel('mst', (S.meta && S.meta.memberStatuses) || ['Active', 'Inactive', 'Graduated', 'Left'], m.status)}</div>
       <div id="bookBox"></div>
       <div class="two"><div class="field"><label>Next step</label><input class="input" id="mns" value="${esc(m.nextStep)}" placeholder="e.g. Meet Nazim Ilaqa"></div>
@@ -1067,7 +1090,7 @@
     });
     const ma = s.querySelector('#masg'); if (ma) ma.onclick = () => { s.remove(); openAssign(m); };
     const mt = s.querySelector('#mtrf'); if (mt) mt.onclick = () => { s.remove(); openTransfer(m); };
-    const mc = s.querySelector('#macc'); if (mc) mc.onclick = async () => { await loadMeta(); s.remove(); openUser(null, { name: m.name, username: m.name.toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 20), role: 'member', zone: m.zone, perms: ['requests', 'tanzeem'] }); };
+    const mc = s.querySelector('#macc'); if (mc) mc.onclick = async () => { await loadMeta(); s.remove(); openUser(null, { name: m.name, username: m.name.toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 20), memberId: m.id, email: m.email || '', role: 'member', zone: m.zone, perms: ['requests', 'tanzeem'] }); };
     const md = s.querySelector('#mdel'); if (md) md.onclick = async () => { if (!window.confirm('Delete ' + m.name + ' permanently? To keep the record, set status to “Left” instead.')) return; try { await api('deleteMember', { id: m.id }); s.remove(); renderTanzeem(); } catch (e) { toast(e.message); } };
     const loadHist = async () => {
       const h = s.querySelector('#hist'); if (!h) return;
