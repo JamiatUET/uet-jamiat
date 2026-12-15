@@ -451,6 +451,7 @@
         ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} total</small></div></a>` : ''}
         ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Arkan · Umeedwaran · Rufaqa · Karkunan</small></div></a>` : ''}
         ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants, contact & Tanzeem</small></div></a>` : ''}
+        ${!isAdmin() && hasPerm('media') ? `<a class="tile" href="#/app/media"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><div><b>Media</b><small>Captions, website, pages, coverage</small></div></a>` : ''}
         ${isAdmin() ? `
         <a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>Zone by zone</small></div></a>
         <a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>
@@ -1701,11 +1702,12 @@
     box.innerHTML = `
       ${isAdmin() ? `<button class="btn btn-call btn-block" id="capConn" style="margin-bottom:10px">${I.key} ${C.connected && C.feeds ? 'Caption writer settings' : 'Connect caption writer'}</button>` : ''}
       ${!C.connected ? `<div class="notice">${isAdmin() ? 'Connect the caption writer once (Gemini key) to start.' : 'The caption writer is being connected. Captions will start appearing here soon.'}</div>` : ''}
-      <div class="notice">New posts from IJT Pakistan's Facebook page show up here by themselves, with a ready caption written in Jamiat UET Lahore's style. You can also paste any post yourself.</div>
-      <button class="btn btn-blue btn-block" id="capNew" style="margin-bottom:12px">${I.plus} Write caption for a post</button>
+      <div class="notice">Every morning at 8 AM, yesterday's posts from IJT Pakistan's Facebook page come in here with a ready caption in Jamiat UET Lahore's style. Need it sooner? Tap “Check for new posts”.</div>
+      <div class="two" style="margin-bottom:12px"><button class="btn btn-call" id="capRef">${I.refresh} Check for new posts</button><button class="btn btn-blue" id="capNew">${I.plus} Paste a post</button></div>
       <div class="chips">${['Ready', 'Posted', 'Skipped', 'All'].map(f => `<button class="chip ${MD.capF === f ? 'on' : ''}" data-cf="${f}">${f} ${cnt(f)}</button>`).join('')}</div>
       <div class="list">${items.length ? items.map(capCard).join('') : `<div class="empty">Nothing here yet.</div>`}</div>`;
     document.getElementById('capNew').onclick = openCapNew;
+    document.getElementById('capRef').onclick = async () => { const b = document.getElementById('capRef'); b.disabled = true; b.textContent = 'Checking… (about a minute)'; try { const j = await api('captionRefresh'); toast(j.added ? j.added + ' new post' + (j.added > 1 ? 's' : '') + ' — captions ready' : 'No new posts right now'); MD.capF = 'Ready'; renderMedia(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Check for new posts'; } };
     const cc = document.getElementById('capConn'); if (cc) cc.onclick = openCapConnect;
     box.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { MD.capF = b.dataset.cf; drawCaptions(); });
     box.querySelectorAll('.capta').forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }; fit(); t.oninput = () => { fit(); t.dataset.dirty = '1'; }; t.onblur = async () => { if (!t.dataset.dirty) return; delete t.dataset.dirty; const c = C.items.find(x => x.id === t.dataset.cap); c.caption = t.value; try { await api('captionUpdate', { id: c.id, caption: t.value }); toast('Saved'); } catch (e) { toast(e.message); } }; });
