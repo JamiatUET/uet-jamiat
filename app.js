@@ -191,7 +191,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderMedia, captions: renderMedia, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -203,7 +203,7 @@
 
   // ---------- public site ----------
   function nav(active) {
-    const links = [['#/about', 'About'], ['#/programs', 'Programs'], ['#/activities', 'Activities'], ['#/join', 'Join'], ['#/install', 'Get the App']];
+    const links = [['#/about', 'About'], ['#/latest', 'Latest'], ['#/programs', 'Programs'], ['#/activities', 'Events'], ['#/join', 'Join'], ['#/install', 'Get the App']];
     return `<nav class="nav"><div class="wrap">
       <a class="brand" href="#/"><img src="jamiat.png" alt=""><span>Jamiat <b>UET</b></span></a>
       <div class="nav-links" id="navLinks">${links.map(([h, t]) => `<a href="${h}" class="${active === h ? 'on' : ''}">${t}</a>`).join('')}
@@ -262,6 +262,8 @@
       </div>
     </div></section>
 
+    ${feedSection()}
+
     <section class="block dark" id="programs"><div class="wrap">
       <div class="eyebrow" style="color:var(--sky)">What we do</div>
       <h2 class="h2">Programs for every student</h2>
@@ -277,8 +279,8 @@
     </div></section>
 
     ${acts.length ? `<section class="block" id="activities"><div class="wrap">
-      <div class="eyebrow">Activities</div>
-      <h2 class="h2">Recent activities & events</h2>
+      <div class="eyebrow">Events</div>
+      <h2 class="h2">Our events</h2>
       <div class="grid g3" style="margin-top:22px">${acts.map(actCard).join('')}</div>
     </div></section>` : '<span id="activities"></span>'}
 
@@ -287,8 +289,6 @@
       <h2 class="h2">Moments from campus</h2>
       <div class="gallery" style="margin-top:22px">${gal.map((g, i) => `<figure data-g="${i}"><img loading="lazy" src="${esc(imgUrl(g.imageurl))}" alt="${esc(g.caption || 'Jamiat UET')}">${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('')}</div>
     </div></section>` : ''}
-
-    ${feedSection()}
 
     <section class="block" style="padding-top:0"><div class="wrap">
       <div class="join-band"><div><h3>Ready to join?</h3><p>The membership form takes about 2 minutes. Our team will reach out to you on WhatsApp within 48 hours.</p></div>
@@ -306,6 +306,7 @@
     <div class="strip"></div>
     ${footer()}`;
     bindNav();
+    document.querySelectorAll('[data-fpg]').forEach(b => b.onclick = () => { S.feedPage = b.dataset.fpg; const y = window.scrollY; renderLanding(); window.scrollTo(0, y); });
     document.querySelectorAll('[data-g]').forEach(f => f.onclick = () => {
       const g = gal[+f.dataset.g]; const lb = document.createElement('div'); lb.className = 'lightbox';
       lb.innerHTML = `<img src="${esc(imgUrl(g.imageurl))}" alt="">`; lb.onclick = () => lb.remove(); document.body.appendChild(lb);
@@ -432,7 +433,7 @@
     const j = await api('list');
     S.items = (j.items || []).filter(a => a.status !== 'Already in Tanzeem'); S.statuses = j.statuses || []; S.lateHours = j.lateHours || 48;
   }
-  const roleText = () => isAdmin() ? 'Nazim-e-Jamia' : 'Nazim — ' + (S.user.zone || '');
+  const roleText = () => isAdmin() ? 'Nazim-e-Jamia' : S.user.role === 'zone' ? 'Nazim — ' + (S.user.zone || '') : ((S.user.perms || []).join() === 'media' ? 'Media team' : ((S.user.depts || []).join(', ') || S.user.zone || '') + ((S.user.perms || []).indexOf('media') >= 0 ? ' · Media' : ''));
 
   async function renderHome() {
     const u = S.user || {};
@@ -451,14 +452,18 @@
         ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} total</small></div></a>` : ''}
         ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Arkan · Umeedwaran · Rufaqa · Karkunan</small></div></a>` : ''}
         ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants, contact & Tanzeem</small></div></a>` : ''}
-        ${!isAdmin() && hasPerm('media') ? `<a class="tile" href="#/app/media"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><div><b>Media</b><small>Captions, website, pages, coverage</small></div></a>` : ''}
         ${isAdmin() ? `
         <a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>Zone by zone</small></div></a>
         <a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>
-        <a class="tile" href="#/app/media"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><div><b>Media</b><small>Captions, website, pages, coverage</small></div></a>
         <a class="tile" href="#/app/accounts"><div class="ic" style="background:#e7f6fd;color:var(--ink-3)">${I.key}</div><div><b>Accounts</b><small>Users, roles & access</small></div></a>
         <a class="tile" href="#/app/structure"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.sitemap}</div><div><b>Our Structure</b><small>Hierarchy & where we are</small></div></a>` : ''}
-      </div>`;
+      </div>
+      ${hasPerm('media') ? `<h3 class="h-sec">Media</h3><div class="tiles">
+        <a class="tile" href="#/app/ijt"><div class="ic" style="background:#f2edfb;color:#5b3fb0">${I.media}</div><div><b>IJT Pakistan Posts</b><small>Their posts with our captions</small></div></a>
+        <a class="tile" href="#/app/upload"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.send}</div><div><b>Upload a Post</b><small>Post / reel → our pages</small></div></a>
+        <a class="tile" href="#/app/website"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.ext}</div><div><b>Website Posts</b><small>What shows on our website</small></div></a>
+        <a class="tile" href="#/app/coverage"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.megaphone}</div><div><b>Coverage Requests</b><small>Programs to cover</small></div></a>
+      </div>` : ''}`;
     const pb = document.getElementById('pushBtn'); if (pb) pb.onclick = askPush;
   }
 
@@ -659,31 +664,31 @@
     document.getElementById('newUser').onclick = () => openUser(null);
     main.querySelectorAll('[data-user]').forEach(b => b.onclick = () => openUser(USERS.find(u => u.username === b.dataset.user)));
   }
+  // access types: Jamia (everything) / Zone / Department or hostel / Media only — media can be added to Zone or Department
+  const ACCESS = { jamia: 'Nazim-e-Jamia · everything', zone: 'Zone', dept: 'Department / Hostel', media: 'Media only' };
+  const accessOf = u => u.role === 'admin' ? 'jamia' : u.role === 'zone' ? 'zone' : ((u.perms || []).length === 1 && u.perms[0] === 'media') ? 'media' : 'dept';
   function userCard(u) {
-    const role = u.role === 'admin' ? 'Nazim-e-Jamia' : u.role === 'zone' ? 'Nazim Zone' : 'Member';
-    const scope = u.role === 'admin' ? 'Full access' : (u.perms || []).map(p => PERM_LABELS[p] || p).join(', ') + (u.depts && u.depts.length ? ' · Only: ' + u.depts.join(', ') : '');
+    const t = accessOf(u), media = t !== 'jamia' && t !== 'media' && (u.perms || []).indexOf('media') >= 0;
+    const scope = t === 'jamia' ? 'Full access' : t === 'zone' ? 'Whole ' + u.zone : t === 'media' ? 'Media screens only' : (u.depts && u.depts.length ? u.depts.join(', ') : 'No department chosen');
     return `<div class="acard" ${u.canEdit ? `data-user="${esc(u.username)}" style="cursor:pointer"` : ''}>
       <div class="row1"><div class="avatar">${esc(initials(u.name || u.username))}</div>
         <div class="who"><b>${esc(u.name || u.username)}</b><span>@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</span></div>
-        <span class="status ${u.active ? 'st-good' : 'st-late'}">${u.active ? role : 'Paused'}</span></div>
-      <div class="meta"><span>${esc(scope)}</span>${u.pendingPassword ? '<span><i>First-time password not yet used</i></span>' : ''}</div></div>`;
+        <span class="status ${u.active ? 'st-good' : 'st-late'}">${u.active ? esc(ACCESS[t].split(' · ')[0]) : 'Paused'}</span></div>
+      <div class="meta"><span>${esc(scope)}${media ? ' · + Media' : ''}</span>${u.pendingPassword ? '<span><i>First-time password not yet used</i></span>' : ''}</div></div>`;
   }
   function openUser(u, pre) {
-    const isNew = !u; u = u || Object.assign({ role: isAdmin() ? 'zone' : 'member', zone: isAdmin() ? realZones()[0] : S.user.zone, perms: ['requests'], depts: [], active: true }, pre || {});
+    const isNew = !u; u = u || Object.assign({ role: 'member', zone: isAdmin() ? realZones()[0] : S.user.zone, perms: ['requests', 'tanzeem'], depts: [], active: true }, pre || {});
     const self = !isNew && u.username === S.user.username;
-    const zones = [...new Set(((S.meta && S.meta.allZones) || realZones()).concat(isAdmin() ? ['Girls'] : []))];
-    const permsAvail = isAdmin() ? Object.keys(PERM_LABELS) : (S.user.perms || ['requests']);
-    const depts = () => ((S.meta && S.meta.units) || []).filter(d => d.zone === (s.querySelector('#fz') ? s.querySelector('#fz').value : u.zone));
+    const types = isAdmin() ? ['jamia', 'zone', 'dept', 'media'] : ['dept'];
+    let type = isNew ? (isAdmin() ? 'zone' : 'dept') : accessOf(u), media = (u.perms || []).indexOf('media') >= 0, pick = (u.depts || []).slice();
+    const zones = [...new Set(((S.meta && S.meta.allZones) || realZones()))];
+    const units = ((S.meta && S.meta.units) || []).filter(d => isAdmin() || d.zone === S.user.zone);
     const s = sheet(`<h3>${isNew ? 'New account' : 'Edit account'}</h3><div class="subt">${isNew ? 'Create a login for a team member.' : '@' + esc(u.username)}</div>
       <div class="field"><label>Full name</label><input class="input" id="fn" value="${esc(u.name || '')}"></div>
       <div class="field"><label>Username (used to sign in)</label><input class="input" id="fu" autocapitalize="none" value="${esc(u.username || '')}"></div>
       <div class="field"><label>Email (for password reset)</label><input class="input" id="fe" type="email" autocapitalize="none" value="${esc(u.email || '')}" placeholder="name@gmail.com"></div>
-      ${isAdmin() && !self ? `<div class="field"><label>Role</label><select class="input" id="fr">${['admin', 'zone', 'member'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}</select></div>` : ''}
-      <div id="scopeBox">
-        ${isAdmin() ? `<div class="field"><label>Zone</label><select class="input" id="fz">${zones.map(z => `<option ${u.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>` : ''}
-        <div class="field"><label>Access</label><div class="opts" id="fp">${permsAvail.map(p => `<button class="opt ${u.perms.indexOf(p) >= 0 ? 'on' : ''}" data-p="${p}">${PERM_LABELS[p]}</button>`).join('')}</div></div>
-        <div class="field"><label>Limit to departments / hostels (optional — leave empty for the whole zone)</label><div class="chips" id="fd" style="flex-wrap:wrap"></div></div>
-      </div>
+      ${self ? '' : `<div class="field"><label>Access</label><div class="opts" id="ftype">${types.map(t => `<button class="opt ${type === t ? 'on' : ''}" data-t="${t}">${ACCESS[t]}</button>`).join('')}</div></div>`}
+      <div id="scopeBox"></div>
       ${isNew ? `<div class="field"><label>Password (leave empty to generate one)</label><input class="input" id="fpw" type="text" autocapitalize="none"></div>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:14px"><input type="checkbox" id="fmail"> Email the login details to this person</label>` : ''}
       <button class="btn btn-navy btn-block" id="fs">${isNew ? 'Create account' : 'Save changes'}</button>
@@ -691,17 +696,34 @@
         <button class="btn btn-call" id="frp">${I.key} Reset password</button>
         <button class="btn ${u.active ? 'btn-rm' : 'btn-wa'}" id="fa">${u.active ? I.pause + ' Pause' : I.play + ' Activate'}</button>
         ${isAdmin() ? `<button class="btn btn-rm" id="fdel">${I.trash} Delete</button>` : ''}</div>` : ''}`);
-    let pick = (u.depts || []).slice();
-    const drawDepts = () => { const box = s.querySelector('#fd'); const list = depts(); box.innerHTML = list.length ? list.map(d => `<button class="chip ${pick.indexOf(d.name) >= 0 ? 'on' : ''}" data-d="${esc(d.name)}">${esc(d.name)}</button>`).join('') : '<span style="color:var(--muted);font-size:13px">No units in this zone</span>'; box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const c = b.dataset.d; pick = pick.indexOf(c) >= 0 ? pick.filter(x => x !== c) : pick.concat(c); drawDepts(); }); };
-    drawDepts();
-    const fz = s.querySelector('#fz'); if (fz) fz.onchange = () => { pick = []; drawDepts(); };
-    const fr = s.querySelector('#fr'); const syncRole = () => { s.querySelector('#scopeBox').style.display = fr && fr.value === 'admin' ? 'none' : ''; }; if (fr) { fr.onchange = syncRole; syncRole(); }
-    s.querySelectorAll('[data-p]').forEach(b => b.onclick = () => b.classList.toggle('on'));
+    const box = s.querySelector('#scopeBox');
+    const drawScope = () => {
+      if (self) { box.innerHTML = ''; return; }
+      const mediaToggle = isAdmin() ? `<label class="switch"><input type="checkbox" id="fmd" ${media ? 'checked' : ''}> <span>Also in the media team</span></label>` : '';
+      if (type === 'zone') box.innerHTML = `<div class="field"><label>Zone</label><select class="input" id="fz">${zones.map(z => `<option ${u.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div><div class="subt" style="margin-top:-6px">Sees every department and hostel of this zone.</div>${mediaToggle}`;
+      else if (type === 'dept') {
+        const pz = pick.length ? (units.find(d => d.name === pick[0]) || {}).zone : '';
+        const byZone = {}; units.forEach(d => (byZone[d.zone] = byZone[d.zone] || []).push(d));
+        box.innerHTML = `<div class="field"><label>Department(s) / hostel(s) — sees only these</label>${Object.keys(byZone).map(z => `<div class="ug">${esc(z)}</div><div class="chips" style="flex-wrap:wrap">${byZone[z].map(d => `<button class="chip ${pick.indexOf(d.name) >= 0 ? 'on' : ''} ${pz && pz !== z ? 'dim' : ''}" data-d="${esc(d.name)}">${esc(d.name)}</button>`).join('')}</div>`).join('')}</div>${mediaToggle}`;
+        box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const d = units.find(x => x.name === b.dataset.d); const z = d.zone; if (pick.length && (units.find(x => x.name === pick[0]) || {}).zone !== z) pick = []; pick = pick.indexOf(d.name) >= 0 ? pick.filter(x => x !== d.name) : pick.concat(d.name); drawScope(); });
+      } else box.innerHTML = type === 'media' ? '<div class="subt">Sees only the media screens: IJT posts, upload, website posts and coverage.</div>' : '<div class="subt">Sees and manages everything.</div>';
+      const md = box.querySelector('#fmd'); if (md) md.onchange = () => { media = md.checked; };
+    };
+    drawScope();
+    s.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; s.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); drawScope(); });
     s.querySelector('#fs').onclick = async () => {
-      const btn = s.querySelector('#fs'); btn.disabled = true;
-      const data = { original: isNew ? '' : u.username, name: s.querySelector('#fn').value, username: s.querySelector('#fu').value, email: s.querySelector('#fe').value,
-        role: fr ? fr.value : u.role, zone: fz ? fz.value : u.zone, perms: [...s.querySelectorAll('[data-p].on')].map(b => b.dataset.p), depts: pick };
+      const btn = s.querySelector('#fs');
+      const data = { original: isNew ? '' : u.username, name: s.querySelector('#fn').value, username: s.querySelector('#fu').value, email: s.querySelector('#fe').value };
+      if (self) Object.assign(data, { role: u.role, zone: u.zone, perms: u.perms, depts: u.depts });
+      else if (type === 'jamia') Object.assign(data, { role: 'admin', zone: 'ALL', perms: [], depts: [] });
+      else if (type === 'zone') Object.assign(data, { role: 'zone', zone: s.querySelector('#fz').value, perms: ['requests', 'tanzeem', 'reports'].concat(media ? ['media'] : []), depts: [] });
+      else if (type === 'media') Object.assign(data, { role: 'member', zone: u.zone && u.zone !== 'ALL' ? u.zone : realZones()[0], perms: ['media'], depts: [] });
+      else {
+        if (!pick.length) return toast('Choose the department(s) or hostel(s)');
+        Object.assign(data, { role: 'member', zone: (units.find(d => d.name === pick[0]) || {}).zone, perms: ['requests', 'tanzeem'].concat(media ? ['media'] : []), depts: pick });
+      }
       if (isNew) { data.password = s.querySelector('#fpw').value; data.sendEmail = s.querySelector('#fmail').checked; }
+      btn.disabled = true;
       try {
         const j = await api('saveUser', { user: data });
         s.remove();
@@ -800,8 +822,6 @@
     main.querySelectorAll('[data-zedit]').forEach(b => b.onclick = e => { e.stopPropagation(); openZoneEdit(ORG.zones.find(z => z.name === b.dataset.zedit)); });
     main.querySelectorAll('[data-uadd]').forEach(b => b.onclick = e => { e.stopPropagation(); openUnit(null, b.dataset.uadd); });
     main.querySelectorAll('[data-pos]').forEach(b => b.onclick = () => openPosition(ORG.positions.find(p => p.position === b.dataset.pos)));
-    main.querySelectorAll('[data-girls]').forEach(x => x.onclick = () => { S.section = 'girls'; });
-    main.querySelectorAll('[data-gev]').forEach(x => x.onclick = () => { EV.tab = 'people'; EV.zone = 'Girls'; });
     ['addPos', 'addPos2'].forEach(id => { const ap = document.getElementById(id); if (ap) ap.onclick = () => openPosition(null); });
     const az = document.getElementById('addZone'); if (az) az.onclick = () => openZoneEdit(null);
     const sc = main.querySelector('.org-scroll'); if (sc) sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
@@ -821,13 +841,6 @@
       ${groups.map(([l, list]) => `${groups.length > 1 ? `<div class="ug">${l}</div>` : ''}${list.map(unitRow).join('')}`).join('')}
       ${isAdmin() ? `<button class="uadd" data-uadd="${esc(z.name)}">${I.plus} Add unit</button>` : ''}
     </div>`;
-  }
-  function girlsBox() {
-    const g = ORG.girls;
-    return `<div class="onode zone girls"><div class="zh"><b>Girls Zone</b><small>${(() => { const gz = ORG.zones.find(z => z.name === 'Girls'); return gz && gz.nazim ? 'Nazim: ' + esc(gz.nazim) : 'Nazim not set'; })()} · both campuses</small></div>
-      <a class="urow" href="#/app/joining" data-girls="1"><i class="dot"></i><span class="un">Membership requests</span><span class="mc">${g.requests}</span></a>
-      <a class="urow" href="#/app/events" data-gev="1"><i class="dot"></i><span class="un">Event participants</span><span class="mc">${g.events}</span></a>
-      <div class="zcov" style="padding-top:8px">All girls of both campuses — not assigned to any block.</div></div>`;
   }
   function chartHtml(jamia, shoba, zones) {
     const campuses = ['Main', 'KSK', 'All'].map(c => [c, zones.filter(z => (['KSK', 'All'].includes(z.campus) ? z.campus : 'Main') === c)]).filter(c => c[1].length);
@@ -1216,20 +1229,27 @@
     if ((m = u.match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]+)/))) return `<iframe class="emb ig" src="https://www.instagram.com/${m[1] === 'reels' ? 'reel' : m[1]}/${m[2]}/embed/${compact ? '' : 'captioned/'}" loading="lazy" allowtransparency="true" scrolling="no"></iframe>`;
     if ((m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/))) return `<iframe class="emb yt" src="https://www.youtube.com/embed/${m[1]}" loading="lazy" allowfullscreen></iframe>`;
     if (/facebook\.com|fb\.watch/.test(u)) { const vid = /\/videos?\/|\/reel\/|fb\.watch|watch\/?\?v=/.test(u); return `<iframe class="emb fb ${vid ? 'vid' : ''}" src="https://www.facebook.com/plugins/${vid ? 'video' : 'post'}.php?href=${encodeURIComponent(u)}&show_text=true&width=500" loading="lazy" scrolling="no" allowfullscreen></iframe>`; }
+    if ((m = u.match(/tiktok\.com\/@[\w.]+\/(?:video|photo)\/(\d+)/))) return `<iframe class="emb tt" src="https://www.tiktok.com/embed/v2/${m[1]}" loading="lazy" allowfullscreen></iframe>`;
+    if ((m = u.match(/(?:x|twitter)\.com\/\w+\/status\/(\d+)/))) return `<iframe class="emb xx" src="https://platform.twitter.com/embed/Tweet.html?id=${m[1]}" loading="lazy"></iframe>`;
     if ((m = u.match(/(activity|ugcPost|share)[:-](\d{15,})/))) return `<iframe class="emb li" src="https://www.linkedin.com/embed/feed/update/urn:li:${m[1]}:${m[2]}" loading="lazy"></iframe>`;
     if (it.platform === 'Image' || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u) || /drive\.google\.com/.test(u)) return `<img class="emb img" loading="lazy" src="${esc(imgUrl(u))}" alt="${esc(it.caption || '')}">`;
     return `<a class="emb link" href="${esc(u)}" target="_blank" rel="noopener">${I.ext}<span>${esc(it.caption || u)}</span></a>`;
   }
+  // Landing page: "Latest activities" — every post the media team switched on, newest first, by page
   function feedSection() {
     const feed = S.site.feed || [];
     if (!feed.length) return '';
-    return `<section class="block" id="feed" style="padding-top:0"><div class="wrap">
-      <div class="eyebrow">From our pages</div>
-      <h2 class="h2">Reels, posts & highlights</h2>
-      <div class="feed">${feed.map(f => `<figure class="fitem">${embedHtml(f)}${f.caption || f.tag ? `<figcaption>${f.tag ? `<b>${esc(f.tag)}</b> ` : ''}${esc(f.caption || '')}</figcaption>` : ''}</figure>`).join('')}</div>
-      <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-navy btn-sm" href="${esc(cfg().instagram || 'https://www.instagram.com/jamiatuet')}" target="_blank" rel="noopener">${I.ig} Instagram</a><a class="btn btn-navy btn-sm" href="${esc(cfg().facebook || 'https://www.facebook.com/UETJamiatOfficial')}" target="_blank" rel="noopener">${I.fb} Facebook</a></div>
+    const pages = [...new Set(feed.map(f => f.page).filter(Boolean))];
+    const cur = pages.indexOf(S.feedPage) >= 0 ? S.feedPage : 'all';
+    const list = feed.filter(f => cur === 'all' || f.page === cur);
+    return `<section class="block" id="latest"><div class="wrap">
+      <div class="eyebrow">Latest activities</div>
+      <h2 class="h2">What's happening at Jamiat UET</h2>
+      ${pages.length > 1 ? `<div class="chips" style="margin-top:14px">${[['all', 'All']].concat(pages.map(p => [p, p])).map(([k, l]) => `<button class="chip ${cur === k ? 'on' : ''}" data-fpg="${esc(k)}">${esc(l)}</button>`).join('')}</div>` : ''}
+      <div class="feed" style="margin-top:14px">${list.map(f => `<figure class="fitem">${embedHtml(f)}${f.caption || f.tag || f.page ? `<figcaption>${f.page && cur === 'all' ? `<b>${esc(f.page)}</b> ` : ''}${f.tag ? `<b>${esc(f.tag)}</b> ` : ''}${esc(f.caption || '')}</figcaption>` : ''}</figure>`).join('')}</div>
     </div></section>`;
   }
+
 
   // ---------- events ----------
   const EV = { events: [], people: [], statuses: [], tab: 'events', event: 'all', status: 'all', zone: 'all', q: '', notMember: false, notMoved: false };
@@ -1667,20 +1687,21 @@
 
   // ---------- media ----------
   const MD = { tab: 'caps', capF: 'Ready' };
-  async function renderMedia() {
-    if (location.hash.indexOf('/captions') >= 0) MD.tab = 'caps';
-    shell('Media', 'Website, pages & coverage', '<div class="spinner"></div>', '#/app');
-    try { Object.assign(MD, await api('media')); } catch (e) { toast(e.message); return; }
-    if (!MD.canMedia) MD.tab = 'cover';
-    else { try { Object.assign(MD, { caps: await api('captions') }); } catch (e) { MD.caps = { items: [], connected: false, error: e.message }; } }
-    drawMedia();
+  // ---------- media: each job has its own screen ----------
+  function mediaGuard() { if (!hasPerm('media')) { location.hash = '#/app'; return false; } return true; }
+  async function renderIJT() {
+    if (!mediaGuard()) return;
+    shell('IJT Pakistan Posts', 'Their posts → our captions', '<div class="spinner"></div>', '#/app');
+    try { MD.caps = await api('captions'); } catch (e) { MD.caps = { items: [], connected: false }; toast(e.message); }
+    document.querySelector('.main').innerHTML = '<div id="mdb"></div>';
+    drawCaptions();
   }
-  function drawMedia() {
-    const main = document.querySelector('.main');
-    const tabs = MD.canMedia ? [['caps', 'Captions'], ['site', 'Website'], ['pages', 'Pages'], ['cover', 'Coverage']] : [['cover', 'Coverage requests']];
-    main.innerHTML = `<div class="seg">${tabs.map(([k, l]) => `<button class="${MD.tab === k ? 'on' : ''}" data-mt="${k}">${l}</button>`).join('')}</div><div id="mdb"></div>`;
-    main.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => { MD.tab = b.dataset.mt; drawMedia(); });
-    ({ caps: drawCaptions, site: drawFeedAdmin, pages: drawPages, cover: drawCoverage })[MD.tab]();
+  async function renderCoverage() {
+    if (!mediaGuard()) return;
+    shell('Coverage Requests', 'Programs to photograph & post', '<div class="spinner"></div>', '#/app');
+    try { Object.assign(MD, await api('media')); } catch (e) { toast(e.message); return; }
+    document.querySelector('.main').innerHTML = '<div id="mdb"></div>';
+    drawCoverage();
   }
 
   // ---------- Captions: IJT Pakistan posts → our captions ----------
@@ -1690,30 +1711,32 @@
     fallback();
     function fallback() { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Copy failed'); } ta.remove(); }
   }
-  const PLAT = [['li', 'LinkedIn', I.ext], ['fb', 'Facebook', I.fb], ['ig', 'Instagram', I.ext]];
-  function platUrl(k) {
-    if (k === 'li') return (MD.caps && MD.caps.linkedin) || 'https://www.linkedin.com/company/112564558/admin/page-posts/published/?share=true';
-    if (k === 'fb' || k === 'ig') return 'https://business.facebook.com/latest/composer';
-  }
   function drawCaptions() {
     const box = document.getElementById('mdb'), C = MD.caps || { items: [] };
+    const seg = `<div class="seg">${[['caps', 'With our captions'], ['page', 'Scroll their page']].map(([k, l]) => `<button class="${(MD.ijtView || 'caps') === k ? 'on' : ''}" data-iv="${k}">${l}</button>`).join('')}</div>`;
+    if (MD.ijtView === 'page') {
+      box.innerHTML = seg + `<div class="live"><iframe src="https://www.facebook.com/plugins/page.php?href=${encodeURIComponent('https://www.facebook.com/JamiatPK')}&tabs=timeline&width=500&height=700&small_header=true&hide_cover=true" width="100%" height="700" style="border:none;overflow:hidden" scrolling="yes" loading="lazy"></iframe></div>
+        <div class="subt" style="margin-top:8px">Like a post? Copy its link (••• → Copy link) and use “Paste a post” in the other tab to get our caption.</div>`;
+      box.querySelectorAll('[data-iv]').forEach(b => b.onclick = () => { MD.ijtView = b.dataset.iv; drawCaptions(); });
+      return;
+    }
     const items = (C.items || []).filter(c => MD.capF === 'All' || c.status === MD.capF);
     const cnt = f => (C.items || []).filter(c => f === 'All' || c.status === f).length;
-    box.innerHTML = `
-      ${isAdmin() ? `<button class="btn btn-call btn-block" id="capConn" style="margin-bottom:10px">${I.key} ${C.connected && C.feeds ? 'Caption writer settings' : 'Connect caption writer'}</button>` : ''}
+    box.innerHTML = seg + `
+      ${isAdmin() && !C.connected ? `<button class="btn btn-call btn-block" id="capConn" style="margin-bottom:10px">${I.key} Connect caption writer</button>` : ''}
       ${!C.connected ? `<div class="notice">${isAdmin() ? 'Connect the caption writer once (Gemini key) to start.' : 'The caption writer is being connected. Captions will start appearing here soon.'}</div>` : ''}
       <div class="notice">Every morning at 8 AM, yesterday's posts from IJT Pakistan's Facebook page come in here with a ready caption in Jamiat UET Lahore's style. Need it sooner? Tap “New posts”.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><button class="btn btn-call" id="capRef" style="min-width:0">${I.refresh} New posts</button><button class="btn btn-blue" id="capNew" style="min-width:0">${I.plus} Paste a post</button></div>
       <div class="chips">${['Ready', 'Posted', 'Skipped', 'All'].map(f => `<button class="chip ${MD.capF === f ? 'on' : ''}" data-cf="${f}">${f} ${cnt(f)}</button>`).join('')}</div>
       <div class="list">${items.length ? items.map(capCard).join('') : `<div class="empty">Nothing here yet.</div>`}</div>`;
     document.getElementById('capNew').onclick = openCapNew;
-    document.getElementById('capRef').onclick = async () => { const b = document.getElementById('capRef'); b.disabled = true; b.textContent = 'Checking…'; try { const j = await api('captionRefresh'); toast(j.added ? j.added + ' new post' + (j.added > 1 ? 's' : '') + ' — captions ready' : 'No new posts right now'); MD.capF = 'Ready'; renderMedia(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'New posts'; } };
+    box.querySelectorAll('[data-iv]').forEach(b => b.onclick = () => { MD.ijtView = b.dataset.iv; drawCaptions(); });
+    document.getElementById('capRef').onclick = async () => { const b = document.getElementById('capRef'); b.disabled = true; b.textContent = 'Checking…'; try { const j = await api('captionRefresh'); toast(j.added ? j.added + ' new post' + (j.added > 1 ? 's' : '') + ' — captions ready' : 'No new posts right now'); MD.capF = 'Ready'; renderIJT(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'New posts'; } };
     const cc = document.getElementById('capConn'); if (cc) cc.onclick = openCapConnect;
     box.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { MD.capF = b.dataset.cf; drawCaptions(); });
     box.querySelectorAll('.capta').forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }; fit(); t.oninput = () => { fit(); t.dataset.dirty = '1'; }; t.onblur = async () => { if (!t.dataset.dirty) return; delete t.dataset.dirty; const c = C.items.find(x => x.id === t.dataset.cap); c.caption = t.value; try { await api('captionUpdate', { id: c.id, caption: t.value }); toast('Saved'); } catch (e) { toast(e.message); } }; });
     const cur = id => { const c = C.items.find(x => x.id === id), t = box.querySelector(`.capta[data-cap="${id}"]`); return t ? t.value : c.caption; };
     box.querySelectorAll('[data-ccopy]').forEach(b => b.onclick = () => copyTxt(cur(b.dataset.ccopy)));
-    box.querySelectorAll('[data-cplat]').forEach(b => b.onclick = () => { const [id, k] = b.dataset.cplat.split('|'); copyTxt(cur(id)); toast('Caption copied — paste it in the post'); window.open(platUrl(k), '_blank', 'noopener'); });
     box.querySelectorAll('[data-cpost]').forEach(b => b.onclick = () => openPostTo(C.items.find(x => x.id === b.dataset.cpost), cur(b.dataset.cpost)));
     box.querySelectorAll('[data-cregen]').forEach(b => b.onclick = () => openRegen(C.items.find(x => x.id === b.dataset.cregen)));
     box.querySelectorAll('[data-cdone]').forEach(b => b.onclick = () => openPosted(C.items.find(x => x.id === b.dataset.cdone)));
@@ -1752,7 +1775,7 @@
         const f = s.querySelector('#ci').files[0]; let img = '';
         if (f) img = await shrinkImage(f);
         await api('captionNew', { source: s.querySelector('#cs').value, text: s.querySelector('#ct').value, link: s.querySelector('#cl').value, note: s.querySelector('#cn').value, imageData: img, imageMime: 'image/jpeg' });
-        s.remove(); toast('Caption ready'); MD.capF = 'Ready'; renderMedia();
+        s.remove(); toast('Caption ready'); MD.capF = 'Ready'; renderIJT();
       } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Write caption'; }
     };
   }
@@ -1763,7 +1786,7 @@
       <div class="subt" style="margin-top:-6px"><a href="https://aistudio.google.com/api-keys?authuser=uetjamiatofficial@gmail.com" target="_blank" rel="noopener">Open AI Studio (uetjamiatofficial) → copy the key</a></div>
       <div class="field"><label>IJT Pakistan feed link(s) (RSS.app)</label><textarea class="input" id="gf" rows="2" placeholder="https://rss.app/feeds/....xml">${esc(C.feedList || '')}</textarea></div>
       <button class="btn btn-blue btn-block" id="ggo">${I.check} Save</button>`);
-    s.querySelector('#ggo').onclick = async () => { const b = s.querySelector('#ggo'); b.disabled = true; b.textContent = 'Checking…'; try { const j = await api('captionConnect', { key: s.querySelector('#gk').value, feeds: s.querySelector('#gf').value }); s.remove(); toast(j.connected ? 'Caption writer connected' : 'Saved'); renderMedia(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Save'; } };
+    s.querySelector('#ggo').onclick = async () => { const b = s.querySelector('#ggo'); b.disabled = true; b.textContent = 'Checking…'; try { const j = await api('captionConnect', { key: s.querySelector('#gk').value, feeds: s.querySelector('#gf').value }); s.remove(); toast(j.connected ? 'Caption writer connected' : 'Saved'); renderIJT(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Save'; } };
   }
   // Post to one of our pages: copy caption + open that account's posting screen
   const PLATS = [['fb', 'Facebook'], ['ig', 'Instagram'], ['li', 'LinkedIn'], ['x', 'X'], ['tt', 'TikTok'], ['yt', 'YouTube'], ['wa', 'WhatsApp Channel']];
@@ -1807,56 +1830,159 @@
       <button class="btn btn-blue btn-block" id="pgo" style="margin-top:12px">${I.check} Done</button>`);
     s.querySelector('#pgo').onclick = async () => { const l = s.querySelector('#pl').value.trim(); try { await api('captionUpdate', { id: c.id, status: 'Posted', ourLink: l, toSite: !!l && s.querySelector('#ps').checked, caption: c.caption }); c.status = 'Posted'; s.remove(); drawCaptions(); toast(l && s.querySelector('#ps').checked ? 'Marked as posted and added to the website' : 'Marked as posted'); } catch (e) { toast(e.message); } };
   }
-  function drawFeedAdmin() {
-    const box = document.getElementById('mdb');
-    const items = (MD.feed || []).slice().sort((a, b) => (b.show - a.show) || a.order - b.order);
-    box.innerHTML = `<div class="toolbar"><div class="greet" style="flex:1;margin:0;font-size:15px">${items.filter(i => i.show).length} shown on the website</div><button class="btn btn-blue btn-sm" id="addF">${I.plus} Add post</button></div>
-      <div class="notice">Paste a link to an Instagram reel or post, a Facebook post or video, a LinkedIn post, a YouTube video, or an image. Only items switched to “Show on website” appear on the public page.</div>
-      <div class="list">${items.map(i => `<div class="acard"><div class="row1"><div class="who"><b>${esc(i.caption || i.platform + ' post')}</b><span>${esc(i.platform)}${i.tag ? ' · ' + esc(i.tag) : ''}${i.page ? ' · ' + esc(i.page) : ''} · added by ${esc(i.addedBy)}</span></div>
-        <label class="switch" style="margin:0"><input type="checkbox" data-show="${esc(i.id)}" ${i.show ? 'checked' : ''}></label></div>
-        <div class="actions"><button class="btn btn-call" data-prev="${esc(i.id)}">Preview</button><button class="btn btn-upd" data-fe="${esc(i.id)}">Edit</button><a class="btn btn-wa" href="${esc(i.url)}" target="_blank" rel="noopener">${I.ext} Open</a></div></div>`).join('') || `<div class="empty">${I.media}<div>Nothing added yet</div></div>`}</div>`;
-    document.getElementById('addF').onclick = () => openFeed(null);
-    box.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => openFeed(MD.feed.find(i => i.id === b.dataset.fe)));
-    box.querySelectorAll('[data-prev]').forEach(b => b.onclick = () => { const it = MD.feed.find(i => i.id === b.dataset.prev); sheet(`<h3>Preview</h3><div class="feed one">${embedHtml(it)}</div>`); });
-    box.querySelectorAll('[data-show]').forEach(c => c.onchange = async () => { const it = MD.feed.find(i => i.id === c.dataset.show); try { await api('saveMedia', { item: Object.assign({}, it, { show: c.checked }) }); it.show = c.checked; toast(c.checked ? 'Now on the website' : 'Hidden from the website'); drawFeedAdmin(); } catch (e) { toast(e.message); c.checked = !c.checked; } });
+  // ---------- Website posts: page blocks → handles → their posts ----------
+  const HANDLES = [['fb', 'Facebook', 'fb'], ['ig', 'Instagram', 'ig'], ['yt', 'YouTube', 'ext'], ['tt', 'TikTok', 'ext'], ['x', 'X', 'ext'], ['li', 'LinkedIn', 'ext'], ['wa', 'WhatsApp Channel', 'ext']];
+  const handleOf = url => { const m = String(url || '').match(/(?:tiktok\.com\/@|x\.com\/|twitter\.com\/|instagram\.com\/|youtube\.com\/@)([^/?#]+)/i); return m ? m[1] : ''; };
+  async function renderWebsite() {
+    if (!mediaGuard()) return;
+    shell('Website Posts', 'What shows on our public website', '<div class="spinner"></div>', '#/app');
+    try { Object.assign(MD, await api('media')); } catch (e) { toast(e.message); return; }
+    drawWebsite();
+  }
+  function drawWebsite() {
+    const main = document.querySelector('.main'), pages = MD.pages || [], feed = MD.feed || [];
+    const pg = pages.find(p => p.name === MD.wp);
+    if (!pg) {
+      main.innerHTML = `<div class="notice">Tap a page to see its accounts. Pick an account to see its posts and add the ones you want on the website. Shown posts appear in “Latest activities” on the website.</div>
+        <div class="tiles">${pages.map(p => { const n = feed.filter(f => f.page === p.name && f.show).length; return `<button class="tile" data-wp="${esc(p.name)}" style="text-align:left"><div class="ic" style="background:#eef2ff;color:var(--blue)">${I.media}</div><div><b>${esc(p.name)}</b><small>${n} on the website · ${HANDLES.filter(([k]) => p[k]).length} accounts</small></div></button>`; }).join('')}</div>
+        ${isAdmin() ? `<button class="btn btn-call btn-block" id="addPg" style="margin-top:12px">${I.plus} Add a page</button>` : ''}`;
+      main.querySelectorAll('[data-wp]').forEach(b => b.onclick = () => { MD.wp = b.dataset.wp; MD.wh = ''; drawWebsite(); });
+      const ap = document.getElementById('addPg'); if (ap) ap.onclick = () => openPageEdit(null);
+      return;
+    }
+    const hs = HANDLES.filter(([k]) => pg[k]);
+    if (!MD.wh || !pg[MD.wh]) MD.wh = hs.length ? hs[0][0] : '';
+    const k = MD.wh, link = pg[k] || '', label = (HANDLES.find(h => h[0] === k) || [])[1] || '';
+    const mine = feed.filter(f => f.page === pg.name && (!k || f.platform === label || (k === 'x' && /^X|Twitter/.test(f.platform)))).sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''));
+    main.innerHTML = `<div class="toolbar"><button class="btn btn-sm btn-call" id="wBack" style="flex:none">‹ All pages</button><div class="greet" style="flex:1;margin:0;font-size:16px">${esc(pg.name)}</div><button class="btn btn-sm btn-call" id="wEdit" style="flex:none">${I.key} Links</button></div>
+      <div class="chips">${hs.map(([hk, hl]) => `<button class="chip ${hk === k ? 'on' : ''}" data-wh="${hk}">${hl}</button>`).join('') || '<span class="subt">No accounts saved — tap “Links”.</span>'}</div>
+      ${k ? `<div class="acard"><div class="row1"><div class="who"><b>${esc(label)}</b><span>${esc(handleOf(link) ? '@' + handleOf(link) : link)}</span></div><a class="btn btn-sm btn-call" href="${esc(link)}" target="_blank" rel="noopener">${I.ext} Open</a></div>
+        <div class="field" style="margin:12px 0 0"><label>Add a post or reel from this account (paste its link)</label><div style="display:flex;gap:8px"><input class="input" id="wLink" placeholder="https://..."><button class="btn btn-blue" id="wAdd" style="flex:none">${I.plus} Add</button></div></div></div>
+        <h3 class="h-sec">Latest from ${esc(label)}</h3><div id="wLive"><div class="spinner"></div></div>` : ''}
+      <h3 class="h-sec">On the website from ${esc(pg.name)}${k ? ' · ' + esc(label) : ''}</h3>
+      <div class="list">${mine.map(i => `<div class="acard"><div class="row1"><div class="who"><b>${esc(i.caption || i.platform + ' post')}</b><span>${esc(i.platform)}${i.tag ? ' · ' + esc(i.tag) : ''} · ${esc(i.addedBy)}</span></div>
+        <label class="switch" style="margin:0" title="Show on website"><input type="checkbox" data-show="${esc(i.id)}" ${i.show ? 'checked' : ''}></label></div>
+        <div class="actions"><button class="btn btn-call" data-prev="${esc(i.id)}">Preview</button><button class="btn btn-sv" data-fe="${esc(i.id)}">Edit</button><a class="btn btn-wa" href="${esc(i.url)}" target="_blank" rel="noopener">${I.ext} Open</a></div></div>`).join('') || `<div class="empty">${I.media}<div>Nothing from here on the website yet</div></div>`}</div>`;
+    document.getElementById('wBack').onclick = () => { MD.wp = ''; drawWebsite(); };
+    document.getElementById('wEdit').onclick = () => openPageEdit(pg);
+    main.querySelectorAll('[data-wh]').forEach(b => b.onclick = () => { MD.wh = b.dataset.wh; drawWebsite(); });
+    const wa = document.getElementById('wAdd'); if (wa) wa.onclick = () => addToSite(document.getElementById('wLink').value, '', pg.name);
+    main.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => openFeed(MD.feed.find(i => i.id === b.dataset.fe)));
+    main.querySelectorAll('[data-prev]').forEach(b => b.onclick = () => { const it = MD.feed.find(i => i.id === b.dataset.prev); sheet(`<h3>Preview</h3><div class="feed one">${embedHtml(it)}</div>`); });
+    main.querySelectorAll('[data-show]').forEach(c => c.onchange = async () => { const it = MD.feed.find(i => i.id === c.dataset.show); try { await api('saveMedia', { item: Object.assign({}, it, { show: c.checked }) }); it.show = c.checked; toast(c.checked ? 'Now on the website' : 'Hidden from the website'); } catch (e) { toast(e.message); c.checked = !c.checked; } });
+    if (k) drawLive(pg, k, link);
+  }
+  // live view of an account: YouTube list with Add buttons; Facebook / TikTok / X timelines embedded; others open the profile
+  async function drawLive(pg, k, link) {
+    const box = document.getElementById('wLive'); if (!box) return;
+    const added = url => (MD.feed || []).some(f => f.url === url);
+    if (k === 'yt') {
+      try { const j = await api('handlePosts', { url: link }); const items = j.items || [];
+        box.innerHTML = items.length ? `<div class="list">${items.map(v => `<div class="acard ytrow"><img src="${esc(v.thumb)}" alt="" loading="lazy"><div class="who"><b>${esc(v.title)}</b><span>${esc(fmtDate(v.date))}</span></div>${added(v.url) ? '<span class="status st-good">Added</span>' : `<button class="btn btn-sm btn-blue" data-yadd="${esc(v.url)}" data-yt="${esc(v.title)}">${I.plus} Add</button>`}</div>`).join('')}</div>` : '<div class="subt">No videos found.</div>';
+        box.querySelectorAll('[data-yadd]').forEach(b => b.onclick = () => addToSite(b.dataset.yadd, b.dataset.yt, pg.name));
+      } catch (e) { box.innerHTML = `<div class="subt">${esc(e.message)}</div>`; }
+      return;
+    }
+    const tip = '<div class="subt" style="margin-top:8px">Scroll the posts here, copy the link of one you like (••• → Copy link) and paste it above.</div>';
+    if (k === 'fb') { box.innerHTML = `<div class="live"><iframe src="https://www.facebook.com/plugins/page.php?href=${encodeURIComponent(link)}&tabs=timeline&width=500&height=640&small_header=true&hide_cover=true" width="100%" height="640" style="border:none;overflow:hidden" scrolling="yes" allowfullscreen loading="lazy"></iframe></div>${tip}`; return; }
+    if (k === 'tt') { const h = handleOf(link); box.innerHTML = `<div class="live"><blockquote class="tiktok-embed" cite="https://www.tiktok.com/@${esc(h)}" data-unique-id="${esc(h)}" data-embed-type="creator" style="max-width:780px;min-width:288px"><section><a target="_blank" href="https://www.tiktok.com/@${esc(h)}">@${esc(h)}</a></section></blockquote></div>${tip}`; const sc = document.createElement('script'); sc.src = 'https://www.tiktok.com/embed.js'; sc.async = true; box.appendChild(sc); return; }
+    if (k === 'x') { box.innerHTML = `<div class="live"><a class="twitter-timeline" data-height="640" href="${esc(link)}">Posts by @${esc(handleOf(link))}</a></div>${tip}`; const sc = document.createElement('script'); sc.src = 'https://platform.twitter.com/widgets.js'; sc.async = true; box.appendChild(sc); return; }
+    box.innerHTML = `<div class="subt">${esc((HANDLES.find(h => h[0] === k) || [])[1])} doesn't allow showing its posts inside other apps. Tap “Open”, copy a post's link and paste it above.</div>`;
+  }
+  async function addToSite(url, caption, page) {
+    url = String(url || '').trim(); if (!/^https?:\/\//.test(url)) return toast('Paste the full link of the post');
+    try { await api('saveMedia', { item: { url, caption: caption || '', tag: '', page, show: true, order: 0 } }); toast('Added — now on the website'); Object.assign(MD, await api('media')); drawWebsite(); } catch (e) { toast(e.message); }
+  }
+  function openPageEdit(pg) {
+    const isNew = !pg; pg = pg || { name: '', style: '' };
+    const s = sheet(`<h3>${isNew ? 'New page' : esc(pg.name)}</h3><div class="subt">Links of this page's accounts. Leave empty if it has none.</div>
+      <div class="field"><label>Page name</label><input class="input" id="pn" value="${esc(pg.name)}"></div>
+      ${HANDLES.map(([k, l]) => `<div class="field"><label>${l}</label><input class="input" id="p_${k}" value="${esc(pg[k] || '')}" placeholder="https://"></div>`).join('')}
+      <div class="field"><label>Caption style for this page (for the AI)</label><textarea class="input" id="pst">${esc(pg.style || '')}</textarea></div>
+      <button class="btn btn-navy btn-block" id="psv">Save</button>`);
+    s.querySelector('#psv').onclick = async () => { const d = { original: pg.name, name: s.querySelector('#pn').value, style: s.querySelector('#pst').value }; HANDLES.forEach(([k]) => d[k] = s.querySelector('#p_' + k).value.trim()); try { await api('savePostPage', { page: d }); s.remove(); toast('Saved'); MD.wp = d.name; Object.assign(MD, await api('media')); drawWebsite(); } catch (e) { toast(e.message); } };
   }
   function openFeed(it, prefill) {
-    const isNew = !it; it = it || Object.assign({ url: '', caption: '', tag: '', page: '', show: true, order: 0 }, prefill || {});
-    const s = sheet(`<h3>${isNew ? 'Add post' : 'Edit post'}</h3><div class="subt">Instagram, Facebook, LinkedIn, YouTube or an image link.</div>
+    const isNew = !it; it = it || Object.assign({ url: '', caption: '', tag: '', page: MD.wp || '', show: true, order: 0 }, prefill || {});
+    const s = sheet(`<h3>${isNew ? 'Add to website' : 'Edit post'}</h3><div class="subt">Instagram, Facebook, LinkedIn, YouTube, TikTok or X link.</div>
       <div class="field"><label>Link</label><input class="input" id="fu" value="${esc(it.url)}" placeholder="https://www.instagram.com/reel/..."></div>
       <div class="field"><label>Caption (optional)</label><input class="input" id="fc" value="${esc(it.caption)}"></div>
       <div class="two"><div class="field"><label>Event / tag</label><input class="input" id="ft" value="${esc(it.tag)}" placeholder="e.g. Nuqta-e-Aghaz"></div>
         <div class="field"><label>Order (1 = first)</label><input class="input" inputmode="numeric" id="fo" value="${esc(it.order || '')}"></div></div>
-      <div class="field"><label>Page it was posted on</label>${sel('fp', (MD.accounts || []).map(a => a.name + ' (' + a.platform + ')'), it.page, '—')}</div>
+      <div class="field"><label>Page</label>${sel('fp', (MD.pages || []).map(p => p.name), it.page)}</div>
       <label class="switch"><input type="checkbox" id="fs" ${it.show ? 'checked' : ''}> <span>Show on website</span></label>
       <div id="fprev"></div>
       <div class="actions"><button class="btn btn-call" id="fpv">Preview</button><button class="btn btn-navy" id="fsave">Save</button></div>
       ${isNew ? '' : `<button class="btn btn-rm btn-block" style="margin-top:10px" id="fdel">${I.trash} Delete</button>`}`);
+    const back = async () => { s.remove(); Object.assign(MD, await api('media')); if (location.hash.indexOf('/website') >= 0) drawWebsite(); else location.hash = '#/app/website'; };
     s.querySelector('#fpv').onclick = () => { s.querySelector('#fprev').innerHTML = `<div class="feed one" style="margin-bottom:12px">${embedHtml({ url: s.querySelector('#fu').value, caption: s.querySelector('#fc').value })}</div>`; };
-    s.querySelector('#fsave').onclick = async () => {
-      try { await api('saveMedia', { item: { id: it.id, url: s.querySelector('#fu').value, caption: s.querySelector('#fc').value, tag: s.querySelector('#ft').value, order: s.querySelector('#fo').value, page: s.querySelector('#fp').value, show: s.querySelector('#fs').checked } }); s.remove(); toast('Saved'); renderMedia(); } catch (e) { toast(e.message); }
+    s.querySelector('#fsave').onclick = async () => { try { await api('saveMedia', { item: { id: it.id, url: s.querySelector('#fu').value, caption: s.querySelector('#fc').value, tag: s.querySelector('#ft').value, order: s.querySelector('#fo').value, page: s.querySelector('#fp').value, show: s.querySelector('#fs').checked } }); toast('Saved'); back(); } catch (e) { toast(e.message); } };
+    const fd = s.querySelector('#fdel'); if (fd) fd.onclick = async () => { if (!window.confirm('Delete this post from the website list?')) return; try { await api('saveMedia', { item: { id: it.id, remove: true } }); back(); } catch (e) { toast(e.message); } };
+  }
+
+  // ---------- Upload a post: our picture / reel → choose pages → open each account ----------
+  const UP = { local: {}, posts: [], pages: [], pick: [] };
+  async function renderUpload() {
+    if (!mediaGuard()) return;
+    shell('Upload a Post', 'Picture or reel → our pages', '<div class="spinner"></div>', '#/app');
+    try { const j = await api('posts'); UP.posts = j.posts || []; UP.pages = j.pages || []; } catch (e) { toast(e.message); }
+    drawUpload();
+  }
+  function drawUpload() {
+    const main = document.querySelector('.main');
+    main.innerHTML = `<div class="acard">
+        <div class="field"><label>Picture(s) or video / reel</label><input class="input" type="file" id="upf" accept="image/*,video/*" multiple></div>
+        <div id="upPrev" class="upprev"></div>
+        <div class="field"><label>Caption</label><textarea class="input capta" id="upc" dir="auto" placeholder="Write the caption"></textarea></div>
+        <div class="field"><label>Which pages is this for?</label><div class="chips" id="upPg" style="flex-wrap:wrap">${UP.pages.map(p => `<button class="chip ${UP.pick.indexOf(p.name) >= 0 ? 'on' : ''}" data-up="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div></div>
+        <button class="btn btn-blue btn-block" id="upGo">${I.send} Upload</button></div>
+      <h3 class="h-sec">Recent uploads</h3>
+      <div class="list" id="upList">${UP.posts.map(postCard).join('') || `<div class="empty">${I.media}<div>Nothing uploaded yet</div></div>`}</div>`;
+    const f = document.getElementById('upf');
+    f.onchange = () => { document.getElementById('upPrev').innerHTML = [...f.files].map(x => /^video/.test(x.type) ? `<video src="${URL.createObjectURL(x)}" muted playsinline></video>` : `<img src="${URL.createObjectURL(x)}" alt="">`).join(''); };
+    main.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const n = b.dataset.up; UP.pick = UP.pick.indexOf(n) >= 0 ? UP.pick.filter(x => x !== n) : UP.pick.concat(n); b.classList.toggle('on'); });
+    document.getElementById('upGo').onclick = async () => {
+      const files = [...f.files], cap = document.getElementById('upc').value;
+      if (!files.length) return toast('Add a picture or video');
+      if (!UP.pick.length) return toast('Choose which pages this is for');
+      const total = files.reduce((t, x) => t + x.size, 0);
+      if (total > 35 * 1024 * 1024) return toast('Too large to upload (max 35 MB). Share it directly from your gallery.');
+      const b = document.getElementById('upGo'); b.disabled = true; b.textContent = 'Uploading…';
+      try {
+        const data = await Promise.all(files.map(x => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res({ name: x.name, mime: x.type, data: r.result }); r.onerror = rej; r.readAsDataURL(x); })));
+        const j = await api('uploadPost', { pages: UP.pick, caption: cap, files: data });
+        UP.local[j.id] = files; UP.pick = [];
+        const k = await api('posts'); UP.posts = k.posts || []; drawUpload(); toast('Uploaded — now post it on each account');
+        const el = document.querySelector(`[data-post="${j.id}"]`); if (el) el.scrollIntoView({ behavior: 'smooth' });
+      } catch (e) { toast(e.message); b.disabled = false; b.innerHTML = I.send + ' Upload'; }
     };
-    const fd = s.querySelector('#fdel'); if (fd) fd.onclick = async () => { if (!window.confirm('Delete this post from the list?')) return; try { await api('saveMedia', { item: { id: it.id, remove: true } }); s.remove(); renderMedia(); } catch (e) { toast(e.message); } };
+    bindPostCards(main);
   }
-  function drawPages() {
-    const box = document.getElementById('mdb');
-    box.innerHTML = `<div class="toolbar"><div class="greet" style="flex:1;margin:0;font-size:15px">${(MD.accounts || []).length} pages & accounts</div><button class="btn btn-blue btn-sm" id="addA">${I.plus} Add page</button></div>
-      <div class="list">${(MD.accounts || []).map(a => `<div class="acard" data-acc="${a.i}" style="cursor:pointer"><div class="row1"><div class="who"><b>${esc(a.name)}</b><span>${esc(a.platform)}${a.handledBy ? ' · handled by ' + esc(a.handledBy) : ''}${a.notes ? ' · ' + esc(a.notes) : ''}</span></div>${a.url ? `<a class="btn btn-sm btn-call" href="${esc(a.url)}" target="_blank" rel="noopener">${I.ext}</a>` : '<span class="status st-new">No link</span>'}</div></div>`).join('')}</div>`;
-    document.getElementById('addA').onclick = () => openAcc(null);
-    box.querySelectorAll('[data-acc]').forEach(c => c.onclick = e => { if (!e.target.closest('a')) openAcc(MD.accounts.find(a => String(a.i) === c.dataset.acc)); });
+  function postCard(p) {
+    const thumb = (p.files || [])[0];
+    return `<div class="acard" data-post="${esc(p.id)}"><div class="row1"><div class="who"><b>${esc(p.type)} · ${esc(p.pages.join(', '))}</b><span>${esc(p.by)} · ${esc(ago(p.at))}</span></div></div>
+      ${thumb ? `<div class="upfiles">${p.files.map(x => `<a class="btn btn-sm btn-call" href="https://drive.google.com/uc?export=download&id=${esc(x.id)}" target="_blank" rel="noopener">${I.download} ${esc(x.name.length > 22 ? x.name.slice(0, 20) + '…' : x.name)}</a>`).join('')}</div>` : ''}
+      ${p.caption ? `<div class="inote" dir="auto" style="white-space:pre-wrap">${esc(p.caption)}</div>` : ''}
+      ${p.pages.map(pn => { const pg = UP.pages.find(x => x.name === pn) || {}; return `<div class="pgblock"><b>${esc(pn)}</b><div class="actions">${PLATS.filter(([k]) => pg[k]).map(([k, l]) => { const key = pn + '|' + k, done = p.postedOn && p.postedOn[key]; return `<button class="btn ${done ? 'btn-wa' : 'btn-sv'}" data-pp="${esc(p.id)}|${esc(pn)}|${k}">${done ? I.check : I.ext} ${l}</button>`; }).join('') || '<span class="subt">No accounts saved for this page.</span>'}</div></div>`; }).join('')}
+    </div>`;
   }
-  function openAcc(a) {
-    const isNew = !a; a = a || { platform: 'Instagram', name: '', url: '', handledBy: '', notes: '' };
-    const s = sheet(`<h3>${isNew ? 'Add page' : esc(a.name)}</h3>
-      <div class="field"><label>Platform</label>${sel('ap', ['Instagram', 'Facebook', 'LinkedIn', 'YouTube', 'TikTok', 'WhatsApp Channel', 'X (Twitter)', 'Website'], a.platform)}</div>
-      <div class="field"><label>Page name</label><input class="input" id="an" value="${esc(a.name)}"></div>
-      <div class="field"><label>Link</label><input class="input" id="au" value="${esc(a.url)}"></div>
-      <div class="field"><label>Handled by</label><input class="input" id="ah" value="${esc(a.handledBy)}"></div>
-      <div class="field"><label>Notes</label><input class="input" id="ano" value="${esc(a.notes)}"></div>
-      <button class="btn btn-navy btn-block" id="as">Save</button>${isNew ? '' : `<button class="btn btn-rm btn-block" style="margin-top:10px" id="ad">${I.trash} Remove</button>`}`);
-    const v = id => s.querySelector('#' + id).value;
-    s.querySelector('#as').onclick = async () => { try { await api('saveAccount', { acc: { i: a.i, platform: v('ap'), name: v('an'), url: v('au'), handledBy: v('ah'), notes: v('ano') } }); s.remove(); renderMedia(); } catch (e) { toast(e.message); } };
-    const ad = s.querySelector('#ad'); if (ad) ad.onclick = async () => { if (!window.confirm('Remove ' + a.name + '?')) return; try { await api('saveAccount', { acc: { i: a.i, remove: true } }); s.remove(); renderMedia(); } catch (e) { toast(e.message); } };
+  function bindPostCards(root) {
+    root.querySelectorAll('[data-pp]').forEach(b => b.onclick = async () => {
+      const [id, pn, k] = b.dataset.pp.split('|'), p = UP.posts.find(x => x.id === id), pg = UP.pages.find(x => x.name === pn) || {};
+      copyTxt(p.caption || '');
+      const files = UP.local[id];
+      if (files && navigator.canShare && navigator.canShare({ files })) {
+        // phone: share sheet with the picture/video — choose the app of this account
+        navigator.share({ files, text: p.caption || '' }).then(() => markPosted(p, pn, k)).catch(() => { });
+      } else {
+        window.open(postUrl(k, pg[k], p.caption || ''), '_blank', 'noopener');
+        toast('Caption copied. Download the file above if you need it, then post.');
+        markPosted(p, pn, k);
+      }
+    });
+  }
+  async function markPosted(p, pn, k) {
+    try { const j = await api('postMark', { id: p.id, key: pn + '|' + k, done: true }); p.postedOn = j.postedOn; const el = document.querySelector(`[data-post="${p.id}"]`); if (el) { el.outerHTML = postCard(p); bindPostCards(document.querySelector('.main')); } } catch (e) { }
   }
   const CV_CLASS = { Requested: 'st-new', Assigned: 'st-contacted', Covered: 'st-contacted', Posted: 'st-good', Cancelled: 'st-closed' };
   function drawCoverage() {
@@ -1880,8 +2006,8 @@
       <button class="btn btn-navy btn-block" id="csave">${isNew ? 'Send request' : 'Save'}</button>
       ${MD.canMedia && c.link ? `<button class="btn btn-call btn-block" style="margin-top:10px" id="cweb">${I.plus} Add this post to the website feed</button>` : ''}`);
     const v = id => { const el = s.querySelector('#' + id); return el ? el.value : undefined; };
-    s.querySelector('#csave').onclick = async () => { try { await api('saveCoverage', { cover: { id: c.id, title: v('ct'), date: v('cd'), place: v('cp'), details: v('cde'), status: v('cs'), assignedTo: v('ca'), link: v('cl') } }); s.remove(); toast(isNew ? 'Request sent to the media team' : 'Saved'); renderMedia(); } catch (e) { toast(e.message); } };
-    const cw = s.querySelector('#cweb'); if (cw) cw.onclick = () => { s.remove(); MD.tab = 'site'; drawMedia(); openFeed(null, { url: c.link, caption: c.title, tag: c.zone }); };
+    s.querySelector('#csave').onclick = async () => { try { await api('saveCoverage', { cover: { id: c.id, title: v('ct'), date: v('cd'), place: v('cp'), details: v('cde'), status: v('cs'), assignedTo: v('ca'), link: v('cl') } }); s.remove(); toast(isNew ? 'Request sent to the media team' : 'Saved'); renderCoverage(); } catch (e) { toast(e.message); } };
+    const cw = s.querySelector('#cweb'); if (cw) cw.onclick = () => { s.remove(); openFeed(null, { url: c.link, caption: c.title, tag: c.zone }); };
   }
 
   // ---------- boot ----------
