@@ -1702,18 +1702,19 @@
     box.innerHTML = `
       ${isAdmin() ? `<button class="btn btn-call btn-block" id="capConn" style="margin-bottom:10px">${I.key} ${C.connected && C.feeds ? 'Caption writer settings' : 'Connect caption writer'}</button>` : ''}
       ${!C.connected ? `<div class="notice">${isAdmin() ? 'Connect the caption writer once (Gemini key) to start.' : 'The caption writer is being connected. Captions will start appearing here soon.'}</div>` : ''}
-      <div class="notice">Every morning at 8 AM, yesterday's posts from IJT Pakistan's Facebook page come in here with a ready caption in Jamiat UET Lahore's style. Need it sooner? Tap “Check for new posts”.</div>
-      <div class="two" style="margin-bottom:12px"><button class="btn btn-call" id="capRef">${I.refresh} Check for new posts</button><button class="btn btn-blue" id="capNew">${I.plus} Paste a post</button></div>
+      <div class="notice">Every morning at 8 AM, yesterday's posts from IJT Pakistan's Facebook page come in here with a ready caption in Jamiat UET Lahore's style. Need it sooner? Tap “New posts”.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><button class="btn btn-call" id="capRef" style="min-width:0">${I.refresh} New posts</button><button class="btn btn-blue" id="capNew" style="min-width:0">${I.plus} Paste a post</button></div>
       <div class="chips">${['Ready', 'Posted', 'Skipped', 'All'].map(f => `<button class="chip ${MD.capF === f ? 'on' : ''}" data-cf="${f}">${f} ${cnt(f)}</button>`).join('')}</div>
       <div class="list">${items.length ? items.map(capCard).join('') : `<div class="empty">Nothing here yet.</div>`}</div>`;
     document.getElementById('capNew').onclick = openCapNew;
-    document.getElementById('capRef').onclick = async () => { const b = document.getElementById('capRef'); b.disabled = true; b.textContent = 'Checking… (about a minute)'; try { const j = await api('captionRefresh'); toast(j.added ? j.added + ' new post' + (j.added > 1 ? 's' : '') + ' — captions ready' : 'No new posts right now'); MD.capF = 'Ready'; renderMedia(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Check for new posts'; } };
+    document.getElementById('capRef').onclick = async () => { const b = document.getElementById('capRef'); b.disabled = true; b.textContent = 'Checking…'; try { const j = await api('captionRefresh'); toast(j.added ? j.added + ' new post' + (j.added > 1 ? 's' : '') + ' — captions ready' : 'No new posts right now'); MD.capF = 'Ready'; renderMedia(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'New posts'; } };
     const cc = document.getElementById('capConn'); if (cc) cc.onclick = openCapConnect;
     box.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { MD.capF = b.dataset.cf; drawCaptions(); });
     box.querySelectorAll('.capta').forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }; fit(); t.oninput = () => { fit(); t.dataset.dirty = '1'; }; t.onblur = async () => { if (!t.dataset.dirty) return; delete t.dataset.dirty; const c = C.items.find(x => x.id === t.dataset.cap); c.caption = t.value; try { await api('captionUpdate', { id: c.id, caption: t.value }); toast('Saved'); } catch (e) { toast(e.message); } }; });
     const cur = id => { const c = C.items.find(x => x.id === id), t = box.querySelector(`.capta[data-cap="${id}"]`); return t ? t.value : c.caption; };
     box.querySelectorAll('[data-ccopy]').forEach(b => b.onclick = () => copyTxt(cur(b.dataset.ccopy)));
     box.querySelectorAll('[data-cplat]').forEach(b => b.onclick = () => { const [id, k] = b.dataset.cplat.split('|'); copyTxt(cur(id)); toast('Caption copied — paste it in the post'); window.open(platUrl(k), '_blank', 'noopener'); });
+    box.querySelectorAll('[data-cpost]').forEach(b => b.onclick = () => openPostTo(C.items.find(x => x.id === b.dataset.cpost), cur(b.dataset.cpost)));
     box.querySelectorAll('[data-cregen]').forEach(b => b.onclick = () => openRegen(C.items.find(x => x.id === b.dataset.cregen)));
     box.querySelectorAll('[data-cdone]').forEach(b => b.onclick = () => openPosted(C.items.find(x => x.id === b.dataset.cdone)));
     box.querySelectorAll('[data-cskip]').forEach(b => b.onclick = async () => { const c = C.items.find(x => x.id === b.dataset.cskip); try { await api('captionUpdate', { id: c.id, status: c.status === 'Skipped' ? 'Ready' : 'Skipped' }); c.status = c.status === 'Skipped' ? 'Ready' : 'Skipped'; drawCaptions(); } catch (e) { toast(e.message); } });
@@ -1728,7 +1729,7 @@
       <textarea class="input capta" data-cap="${esc(c.id)}" dir="auto">${esc(c.caption)}</textarea>
       <div class="actions">
         <button class="btn btn-call" data-ccopy="${esc(c.id)}">${I.copy} Copy</button>
-        ${PLAT.map(([k, l, ic]) => `<button class="btn btn-sv" data-cplat="${esc(c.id)}|${k}">${ic} ${l}</button>`).join('')}
+        <button class="btn btn-sv" data-cpost="${esc(c.id)}">${I.send} Post</button>
         <button class="btn btn-wa" data-cregen="${esc(c.id)}">${I.refresh} Rewrite</button>
         ${c.status !== 'Posted' ? `<button class="btn btn-upd" data-cdone="${esc(c.id)}">${I.check} Mark as posted</button>` : ''}
         ${c.status !== 'Posted' ? `<button class="btn btn-rm" data-cskip="${esc(c.id)}">${c.status === 'Skipped' ? 'Bring back' : 'Skip'}</button>` : ''}
@@ -1763,6 +1764,35 @@
       <div class="field"><label>IJT Pakistan feed link(s) (RSS.app)</label><textarea class="input" id="gf" rows="2" placeholder="https://rss.app/feeds/....xml">${esc(C.feedList || '')}</textarea></div>
       <button class="btn btn-blue btn-block" id="ggo">${I.check} Save</button>`);
     s.querySelector('#ggo').onclick = async () => { const b = s.querySelector('#ggo'); b.disabled = true; b.textContent = 'Checking…'; try { const j = await api('captionConnect', { key: s.querySelector('#gk').value, feeds: s.querySelector('#gf').value }); s.remove(); toast(j.connected ? 'Caption writer connected' : 'Saved'); renderMedia(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Save'; } };
+  }
+  // Post to one of our pages: copy caption + open that account's posting screen
+  const PLATS = [['fb', 'Facebook'], ['ig', 'Instagram'], ['li', 'LinkedIn'], ['x', 'X'], ['tt', 'TikTok'], ['yt', 'YouTube'], ['wa', 'WhatsApp Channel']];
+  function postUrl(k, link, text) {
+    if (k === 'fb' || k === 'ig') return 'https://business.facebook.com/latest/composer';
+    if (k === 'li') { const m = link.match(/linkedin\.com\/company\/([^/?#]+)/); return m ? 'https://www.linkedin.com/company/' + m[1] + '/admin/page-posts/published/?share=true' : link; }
+    if (k === 'x') return 'https://x.com/intent/post?text=' + encodeURIComponent(text.slice(0, 280));
+    if (k === 'tt') return 'https://www.tiktok.com/tiktokstudio/upload';
+    if (k === 'yt') return 'https://studio.youtube.com/';
+    return link;
+  }
+  function openPostTo(c, text) {
+    const pages = (MD.caps && MD.caps.pages) || [];
+    let pg = pages[0], cap = text;
+    const s = sheet(`<h3>Post to a page</h3><div class="subt">Pick the page, then tap where to post. The caption is copied and that account's posting screen opens — paste it and add the picture.</div>
+      <div class="chips" id="ppg">${pages.map((p, i) => `<button class="chip ${i ? '' : 'on'}" data-pi="${i}">${esc(p.name)}</button>`).join('')}</div>
+      <textarea class="input capta" id="ptx" dir="auto" style="min-height:150px"></textarea>
+      <button class="btn btn-wa btn-block" id="pfit" style="margin:8px 0">${I.refresh} Rewrite for this page</button>
+      <div class="actions" id="pbtns"></div>
+      <div class="subt" style="margin-top:8px">Make sure you are logged in to that page's account in the app/browser. Facebook & Instagram open in Meta Business Suite — choose the page there.</div>`);
+    const draw = () => {
+      s.querySelector('#ptx').value = cap;
+      s.querySelectorAll('[data-pi]').forEach(b => b.classList.toggle('on', pages[+b.dataset.pi] === pg));
+      s.querySelector('#pbtns').innerHTML = PLATS.filter(([k]) => pg && pg[k]).map(([k, l]) => `<button class="btn btn-sv" data-pk="${k}">${I.ext} ${l}</button>`).join('') || '<div class="subt">No accounts saved for this page.</div>';
+      s.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { const t = s.querySelector('#ptx').value; copyTxt(t); toast('Caption copied — paste it in the post'); window.open(postUrl(b.dataset.pk, pg[b.dataset.pk], t), '_blank', 'noopener'); });
+    };
+    s.querySelectorAll('[data-pi]').forEach(b => b.onclick = () => { pg = pages[+b.dataset.pi]; cap = pg === pages[0] ? text : (c['cap_' + pg.name] || text); draw(); });
+    s.querySelector('#pfit').onclick = async () => { const b = s.querySelector('#pfit'); b.disabled = true; b.textContent = 'Writing for ' + pg.name + '…'; try { const j = await api('captionUpdate', { id: c.id, regen: true, page: pg.name }); cap = c['cap_' + pg.name] = j.caption; draw(); toast('Caption written for ' + pg.name); } catch (e) { toast(e.message); } b.disabled = false; b.innerHTML = I.refresh + ' Rewrite for this page'; };
+    draw();
   }
   function openRegen(c) {
     const s = sheet(`<h3>Rewrite caption</h3><div class="subt">Say what to change, or leave it empty for a fresh version.</div>
