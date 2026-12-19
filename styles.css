@@ -550,3 +550,22 @@ html,body{line-height:1.45}
 @media (max-width:600px){
   .acard .row1 .status{font-size:11px;padding:3px 8px;max-width:48%;overflow:hidden;text-overflow:ellipsis}
 }
+.seg5{overflow-x:auto;scrollbar-width:none}.seg5::-webkit-scrollbar{display:none}
+.seg5 button{flex:1 0 auto;padding:9px 10px}
+.av.ex{background:#fff3e8;font-size:19px}
+.amtc{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none}
+.amtc b{font-size:14px;color:var(--ink-1)}.amtc .status{font-size:10.5px;padding:2px 7px}
+.catgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.catb{display:flex;flex-direction:column;align-items:center;gap:2px;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 2px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;min-width:0}
+.catb span{font-size:20px}
+.catb.on{border-color:var(--blue);background:var(--blue-soft);color:var(--ink-1)}
+.evcard{display:block;width:100%;text-align:left;border:0;cursor:pointer;margin-bottom:10px}
+.evbar{display:flex;gap:8px;margin-top:10px}
+.evbar div{flex:1;background:var(--bg);border-radius:10px;padding:7px 10px}
+.evbar span{display:block;font-size:11px;color:var(--muted)}.evbar b{font-size:14px}
+.catbars div{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:8px;font-size:12.5px;margin:6px 4px}
+.catbars i{display:block;height:8px;border-radius:9px;background:var(--red);opacity:.75}
+.catbars b{font-size:12.5px}
+.mapgrid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:13px}
+.mapgrid .input{padding:8px 10px;font-size:13px}
+.greent{color:var(--green)}

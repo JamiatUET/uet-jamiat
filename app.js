@@ -193,7 +193,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, finance: renderFinance, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, finance: renderFinance, expense: renderExpense, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -453,7 +453,8 @@
         ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} total</small></div></a>` : ''}
         ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Arkan · Umeedwaran · Rufaqa · Karkunan</small></div></a>` : ''}
         ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants, contact & Tanzeem</small></div></a>` : ''}
-        ${hasPerm('finance') ? `<a class="tile" href="#/app/finance"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.wallet}</div><div><b>Bait-ul-Maal</b><small>Ayanat, raseed & Muawneen</small></div></a>` : ''}
+        ${hasPerm('finance') ? `<a class="tile" href="#/app/finance"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.wallet}</div><div><b>Finance</b><small>Ayanat, expenses, events</small></div></a>` : ''}
+        <a class="tile" href="#/app/expense"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.plus}</div><div><b>Add Expense</b><small>Spent for Jamiat? Add the bill</small></div></a>
         ${isAdmin() ? `
         <a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>Zone by zone</small></div></a>
         <a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>
@@ -671,7 +672,7 @@
   }
   // access types: Jamia (everything) / Zone / Department or hostel / Media only — media can be added to Zone or Department
   const ACCESS = { jamia: 'Everything · Nazim-e-Jamia', zone: 'A whole zone · Nazim Zone', dept: 'Department / hostel', media: 'Media only' };
-  const accessOf = u => u.role === 'admin' ? 'jamia' : u.role === 'zone' ? 'zone' : ((u.perms || []).length === 1 && u.perms[0] === 'media') ? 'media' : 'dept';
+  const accessOf = u => u.role === 'admin' ? 'jamia' : u.role === 'zone' ? 'zone' : ((u.perms || []).indexOf('media') >= 0 && !(u.perms || []).some(p => p === 'requests' || p === 'tanzeem')) ? 'media' : 'dept';
   function userCard(u) {
     const t = accessOf(u), media = t !== 'jamia' && t !== 'media' && (u.perms || []).indexOf('media') >= 0;
     const scope = t === 'jamia' ? 'Sees everything' : t === 'zone' ? 'Sees the whole ' + u.zone : t === 'media' ? 'Media screens only' : (u.depts && u.depts.length ? u.depts.join(', ') : 'No department chosen');
@@ -679,13 +680,13 @@
       <div class="row1"><div class="avatar">${esc(initials(u.name || u.username))}</div>
         <div class="who"><b>${esc(u.member ? u.member.name : (u.name || u.username))}</b><span>@${esc(u.username)}${u.member ? ' · ' + esc(u.member.level) + (u.member.dept ? ' · ' + esc(u.member.dept) : '') : (u.role !== 'admin' ? ' · not linked to Tanzeem' : '')}</span></div>
         <span class="status ${u.active ? 'st-good' : 'st-late'}">${u.active ? esc(ACCESS[t].split(' · ')[0]) : 'Paused'}</span></div>
-      <div class="meta"><span>${esc(scope)}${media ? ' · + Media' : ''}</span>${u.pendingPassword ? '<span><i>First-time password not yet used</i></span>' : ''}</div></div>`;
+      <div class="meta"><span>${esc(scope)}${media ? ' · + Media' : ''}${t !== 'jamia' && (u.perms || []).indexOf('finance') >= 0 ? ' · + Finance' : ''}</span>${u.pendingPassword ? '<span><i>First-time password not yet used</i></span>' : ''}</div></div>`;
   }
   function openUser(u, pre) {
     const isNew = !u; u = u || Object.assign({ role: 'member', zone: isAdmin() ? realZones()[0] : S.user.zone, perms: ['requests', 'tanzeem'], depts: [], active: true }, pre || {});
     const self = !isNew && u.username === S.user.username;
     const types = isAdmin() ? ['jamia', 'zone', 'dept', 'media'] : ['dept'];
-    let type = isNew ? (isAdmin() ? 'zone' : 'dept') : accessOf(u), media = (u.perms || []).indexOf('media') >= 0, pick = (u.depts || []).slice();
+    let type = isNew ? (isAdmin() ? 'zone' : 'dept') : accessOf(u), media = (u.perms || []).indexOf('media') >= 0, fin = (u.perms || []).indexOf('finance') >= 0, pick = (u.depts || []).slice();
     const zones = [...new Set(((S.meta && S.meta.allZones) || realZones()))];
     const units = ((S.meta && S.meta.units) || []).filter(d => isAdmin() || d.zone === S.user.zone);
     let memberId = u.memberId || '';
@@ -726,15 +727,16 @@
     };
     const drawScope = () => {
       if (self) { box.innerHTML = ''; return; }
-      const mediaToggle = isAdmin() ? `<label class="switch"><input type="checkbox" id="fmd" ${media ? 'checked' : ''}> <span>Also in the media team</span></label>` : '';
+      const mediaToggle = isAdmin() ? `<label class="switch"><input type="checkbox" id="fmd" ${media ? 'checked' : ''}> <span>Also in the media team</span></label><label class="switch"><input type="checkbox" id="ffn" ${fin ? 'checked' : ''}> <span>Finance team — sees all ayanat, approves & pays expenses</span></label>` : '';
       if (type === 'zone') box.innerHTML = `<div class="field"><label>Which zone is this person the Nazim of?</label><select class="input" id="fz">${zones.map(z => `<option ${u.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div><div class="subt" style="margin-top:-6px">Sees every department and hostel of this zone.</div>${mediaToggle}`;
       else if (type === 'dept') {
         const pz = pick.length ? (units.find(d => d.name === pick[0]) || {}).zone : '';
         const byZone = {}; units.forEach(d => (byZone[d.zone] = byZone[d.zone] || []).push(d));
         box.innerHTML = `<div class="field"><label>Department(s) / hostel(s) — sees only these</label>${Object.keys(byZone).map(z => `<div class="ug">${esc(z)}</div><div class="chips" style="flex-wrap:wrap">${byZone[z].map(d => `<button class="chip ${pick.indexOf(d.name) >= 0 ? 'on' : ''} ${pz && pz !== z ? 'dim' : ''}" data-d="${esc(d.name)}">${esc(d.name)}</button>`).join('')}</div>`).join('')}</div>${mediaToggle}`;
         box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const d = units.find(x => x.name === b.dataset.d); const z = d.zone; if (pick.length && (units.find(x => x.name === pick[0]) || {}).zone !== z) pick = []; pick = pick.indexOf(d.name) >= 0 ? pick.filter(x => x !== d.name) : pick.concat(d.name); drawScope(); });
-      } else box.innerHTML = type === 'media' ? '<div class="subt">Sees only the media screens: IJT posts, upload, website posts and coverage.</div>' : '<div class="subt">Sees and manages everything.</div>';
+      } else box.innerHTML = type === 'media' ? '<div class="subt">Sees only the media screens: IJT posts, upload, website posts and coverage.</div>' + (isAdmin() ? `<label class="switch"><input type="checkbox" id="ffn" ${fin ? 'checked' : ''}> <span>Finance team too</span></label>` : '') : '<div class="subt">Sees and manages everything.</div>';
       const md = box.querySelector('#fmd'); if (md) md.onchange = () => { media = md.checked; };
+      const fn = box.querySelector('#ffn'); if (fn) fn.onchange = () => { fin = fn.checked; };
     };
     drawScope();
     s.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; s.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); drawScope(); });
@@ -743,11 +745,11 @@
       const data = { original: isNew ? '' : u.username, name: s.querySelector('#fn').value, username: s.querySelector('#fu').value, email: s.querySelector('#fe').value, memberId };
       if (self) Object.assign(data, { role: u.role, zone: u.zone, perms: u.perms, depts: u.depts });
       else if (type === 'jamia') Object.assign(data, { role: 'admin', zone: 'ALL', perms: [], depts: [] });
-      else if (type === 'zone') Object.assign(data, { role: 'zone', zone: s.querySelector('#fz').value, perms: ['requests', 'tanzeem', 'reports'].concat(media ? ['media'] : []), depts: [] });
-      else if (type === 'media') Object.assign(data, { role: 'member', zone: u.zone && u.zone !== 'ALL' ? u.zone : realZones()[0], perms: ['media'], depts: [] });
+      else if (type === 'zone') Object.assign(data, { role: 'zone', zone: s.querySelector('#fz').value, perms: ['requests', 'tanzeem', 'reports'].concat(media ? ['media'] : [], fin ? ['finance'] : []), depts: [] });
+      else if (type === 'media') Object.assign(data, { role: 'member', zone: u.zone && u.zone !== 'ALL' ? u.zone : realZones()[0], perms: ['media'].concat(fin ? ['finance'] : []), depts: [] });
       else {
         if (!pick.length) return toast('Choose the department(s) or hostel(s)');
-        Object.assign(data, { role: 'member', zone: (units.find(d => d.name === pick[0]) || {}).zone, perms: ['requests', 'tanzeem'].concat(media ? ['media'] : []), depts: pick });
+        Object.assign(data, { role: 'member', zone: (units.find(d => d.name === pick[0]) || {}).zone, perms: ['requests', 'tanzeem'].concat(media ? ['media'] : [], fin ? ['finance'] : []), depts: pick });
       }
       if (isNew) { data.password = s.querySelector('#fpw').value; data.sendEmail = s.querySelector('#fmail').checked; }
       btn.disabled = true;
@@ -1538,30 +1540,232 @@
     if (n) out.push(UR_N[n - 1]);
     return out.join(' ') + ' صرف';
   }
+    // ---------- Expenses (every account can add) ----------
+  const CAT_IC = { Khana: '🍽️', Petrol: '⛽', Stationary: '✏️', Printing: '🖨️', Repairing: '🔧', Transport: '🚌', Mutafarriqat: '📦' };
+  const EX_CLS = { Pending: 'st-new', Approved: 'st-contacted', Paid: 'st-good', Rejected: 'st-closed' };
+  const EXQ = { mine: [], cats: [], events: [] };
+  async function renderExpense() {
+    shell('Add expense', 'Your expenses & their status', '<div class="spinner"></div>', '#/app');
+    try { const j = await api('myExpenses'); EXQ.mine = j.expenses || []; EXQ.cats = j.cats || []; EXQ.events = j.events || []; } catch (e) { toast(e.message); }
+    drawMyExpenses();
+  }
+  function drawMyExpenses() {
+    const main = document.querySelector('.main'), L = EXQ.mine;
+    const pend = L.filter(e => e.status === 'Pending' || e.status === 'Approved').reduce((t, e) => t + e.amount, 0);
+    main.innerHTML = `<button class="btn btn-blue btn-block" id="exAdd" style="padding:15px">${I.plus} Add an expense</button>
+      <div class="hint" style="text-align:left;margin:8px 4px 4px">Spent money for Jamiat work? Add it here with the bill photo. The finance team approves it and pays you back.</div>
+      ${pend ? `<div class="kpis" style="margin-top:12px"><div class="kpi"><b>${rs(pend)}</b><span>Waiting to be paid to you</span></div></div>` : ''}
+      ${L.length ? `<div class="mhead"><span>Your expenses</span></div><div class="rows">${L.map(e => exRow(e, true)).join('')}</div>` : `<div class="empty">${I.wallet}<div>No expenses added yet</div></div>`}`;
+    document.getElementById('exAdd').onclick = () => openExpense(null, {}, async () => { const j = await api('myExpenses'); EXQ.mine = j.expenses || []; drawMyExpenses(); });
+    main.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => openExpenseCard(L.find(e => e.id === b.dataset.ex), async () => { const j = await api('myExpenses'); EXQ.mine = j.expenses || []; drawMyExpenses(); }));
+  }
+  function exRow(e, mine) {
+    const d = e.date ? new Date(e.date) : null;
+    return `<button class="frow" data-ex="${esc(e.id)}"><span class="av ex">${CAT_IC[e.cat] || '💸'}</span>
+      <span class="tx"><b>${esc(e.desc)}</b><small>${esc(e.cat)}${mine ? '' : ' · ' + esc(e.byName)}${d ? ' · ' + d.getDate() + ' ' + d.toLocaleString('en-US', { month: 'short' }) : ''}${e.event ? ' · ' + esc(e.event) : ''}</small></span>
+      <span class="amtc"><b>${rs(e.amount)}</b><span class="status ${EX_CLS[e.status]}">${e.status === 'Approved' ? 'To pay' : esc(e.status)}</span></span></button>`;
+  }
+  function openExpense(e, pre, after) {
+    const fin = hasPerm('finance'), cats = (FN.d && FN.d.cats) || EXQ.cats, events = ((FN.d && FN.d.events) || []).filter(x => x.status !== 'Closed').map(x => x.name).concat(EXQ.events).filter((x, i, a) => a.indexOf(x) === i);
+    let cat = e ? e.cat : pre.cat || '', photos = [], mode = pre.mode || (fin ? 'Approved' : 'Pending');
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const s = sheet(`<h3>${e ? 'Edit expense' : 'Add an expense'}</h3>
+      <label class="lbl2">Category</label>
+      <div class="catgrid">${cats.map(c => `<button class="catb ${cat === c ? 'on' : ''}" data-c="${c}"><span>${CAT_IC[c] || '💸'}</span>${c}</button>`).join('')}</div>
+      <div class="field" style="margin-top:12px"><label>Amount (Rs)</label><input class="input" id="xa" inputmode="numeric" value="${e ? e.amount : ''}"></div>
+      <div class="field"><label>What was it for?</label><input class="input" id="xd" value="${esc(e ? e.desc : '')}" placeholder="e.g. Banner printing for dars"></div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="field"><label>Date</label><input class="input" type="date" id="xdt" value="${e && e.date ? e.date.slice(0, 10) : today}"></div>
+        <div class="field"><label>Event (if any)</label><select class="input" id="xe"><option value="">None</option>${events.map(n => `<option ${((e && e.event) || pre.event) === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div></div>
+      <div class="field"><label>Bill / receipt photo</label><input class="input" type="file" id="xp" accept="image/*" multiple>${e && e.photos.length ? `<div class="hint" style="text-align:left">${e.photos.length} photo saved</div>` : ''}</div>
+      ${fin && !e ? `<label class="lbl2">Status</label><div class="seg" id="xm">${[['Pending', 'Needs approval'], ['Approved', 'Approved'], ['Paid', 'Already paid']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>` : ''}
+      <button class="btn btn-blue btn-block" id="xsv">${e ? 'Save' : 'Add expense'}</button>`);
+    const $ = id => s.querySelector('#' + id);
+    s.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { cat = b.dataset.c; s.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); });
+    s.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; s.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); });
+    $('xp').onchange = async () => { photos = await Promise.all([...$('xp').files].map(async f => ({ name: f.name, mime: 'image/jpeg', data: await shrinkImage(f) }))); };
+    $('xsv').onclick = async () => {
+      const b = $('xsv'); b.disabled = true; b.textContent = 'Saving…';
+      try {
+        await api('addExpense', { expense: { id: e ? e.id : '', cat, amount: $('xa').value, desc: $('xd').value, date: $('xdt').value, event: $('xe').value, photos, approved: mode === 'Approved', paid: mode === 'Paid' } });
+        s.remove(); toast(e ? 'Saved' : fin ? 'Expense added' : 'Expense sent to the finance team'); if (after) await after();
+      } catch (x) { toast(x.message); b.disabled = false; b.textContent = 'Save'; }
+    };
+  }
+  function openExpenseCard(e, after) {
+    if (!e) return;
+    const fin = hasPerm('finance'), mine = e.by === S.user.username;
+    const act = fin ? ({
+      Pending: `<button class="btn btn-wa" data-st="Approved">${I.check}Approve</button><button class="btn btn-rm" data-st="Rejected">${I.trash}Reject</button>`,
+      Approved: `<button class="btn btn-wa" data-st="Paid">${I.wallet}Mark paid</button><button class="btn btn-sv" data-st="Pending">Undo</button>`,
+      Paid: `<button class="btn btn-sv" data-st="Approved">Not paid yet</button>`,
+      Rejected: `<button class="btn btn-sv" data-st="Pending">Reopen</button>`
+    })[e.status] : '';
+    const s = sheet(`<div class="shead"><span class="av big ex">${CAT_IC[e.cat] || '💸'}</span><div style="flex:1;min-width:0"><h3>${rs(e.amount)}</h3><div class="subt" style="margin:0">${esc(e.cat)} · ${esc(fdate(e.date))}</div></div><span class="status ${EX_CLS[e.status]}">${e.status === 'Approved' ? 'To pay' : esc(e.status)}</span></div>
+      <div class="inote" style="margin:10px 0">${esc(e.desc)}</div>
+      <div class="kv2"><span>Spent by</span><b>${esc(e.byName)}${e.unit ? ' · ' + esc(e.unit) : e.zone ? ' · ' + esc(e.zone) : ''}</b>${e.event ? `<span>Event</span><b>${esc(e.event)}</b>` : ''}
+        ${e.approvedBy ? `<span>Approved by</span><b>${esc(e.approvedBy)} · ${esc(fdate(e.approvedAt))}</b>` : ''}${e.paidBy ? `<span>Paid</span><b>${esc(e.paidVia || '')} by ${esc(e.paidBy)} · ${esc(fdate(e.paidAt))}</b>` : ''}${e.note ? `<span>Note</span><b>${esc(e.note)}</b>` : ''}</div>
+      ${act ? `<div class="ibar">${act}</div>` : ''}
+      <div class="ibar">${e.photos.length ? `<button class="btn btn-call" id="xph">${I.media}Bill photo</button>` : ''}${fin || (mine && e.status === 'Pending') ? `<button class="btn btn-sv" id="xed">${I.file}Edit</button><button class="btn btn-sv" id="xdl">${I.trash}Remove</button>` : ''}</div>
+      ${!e.photos.length ? '<div class="hint" style="text-align:left">No bill photo attached.</div>' : ''}`);
+    s.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
+      const st = b.dataset.st; let note, paidVia;
+      if (st === 'Rejected') { note = window.prompt('Why is this not approved?'); if (!note) return; }
+      if (st === 'Paid') {
+        const k = sheet(`<h3>How was it paid?</h3><div class="subt">${rs(e.amount)} to ${esc(e.byName)}</div><div class="ibar" style="flex-wrap:wrap">${['Cash', 'JazzCash', 'Easypaisa', 'Bank'].map(v => `<button class="btn btn-sv" data-v="${v}" style="flex:1 1 40%">${v}</button>`).join('')}</div>`);
+        paidVia = await new Promise(r => { k.querySelectorAll('[data-v]').forEach(x => x.onclick = () => { k.remove(); r(x.dataset.v); }); k.onclick = ev => { if (ev.target === k) { k.remove(); r(null); } }; });
+        if (!paidVia) return;
+      }
+      try { await api('expenseStatus', { id: e.id, status: st, note, paidVia }); s.remove(); toast({ Approved: 'Approved', Paid: 'Marked paid', Rejected: 'Rejected', Pending: 'Back to pending' }[st]); if (after) await after(); } catch (x) { toast(x.message); }
+    });
+    const ph = s.querySelector('#xph'); if (ph) ph.onclick = async () => { const k = sheet(`<h3>Bill photo</h3><div id="phx"><div class="spinner"></div></div>`); const out = []; for (const id of e.photos) { try { out.push((await api('expPhoto', { id })).data); } catch (x) { toast(x.message); } } k.querySelector('#phx').innerHTML = out.map(u => `<img src="${u}" alt="" style="width:100%;border-radius:10px;margin-bottom:8px">`).join(''); };
+    const ed = s.querySelector('#xed'); if (ed) ed.onclick = () => { s.remove(); openExpense(e, {}, after); };
+    const dl = s.querySelector('#xdl'); if (dl) dl.onclick = async () => { if (!window.confirm('Remove this expense?')) return; try { await api('deleteExpense', { id: e.id }); s.remove(); toast('Removed'); if (after) await after(); } catch (x) { toast(x.message); } };
+  }
+  function drawExpenses(box, D) {
+    const E = D.expenses, F = FN.ex || (FN.ex = E.some(e => e.status === 'Pending') ? 'Pending' : 'All');
+    const cnt = st => E.filter(e => e.status === st).length;
+    const list = E.filter(e => F === 'All' || e.status === F).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const sum = st => E.filter(e => e.status === st).reduce((t, e) => t + e.amount, 0);
+    box.innerHTML = `<div class="kpis"><div class="kpi"><b>${rs(sum('Pending'))}</b><span>Waiting approval</span></div><div class="kpi red"><b>${rs(sum('Approved'))}</b><span>Approved, not paid</span></div></div>
+      <div class="chips">${[['Pending', 'To approve'], ['Approved', 'To pay'], ['Paid', 'Paid'], ['Rejected', 'Rejected'], ['All', 'All']].map(([k, l]) => `<button class="chip ${F === k ? 'on' : ''}" data-xf="${k}">${l}<span class="n">${k === 'All' ? E.length : cnt(k)}</span></button>`).join('')}</div>
+      <div class="rows">${list.map(e => exRow(e)).join('') || `<div class="empty">${I.wallet}<div>${F === 'Pending' ? 'Nothing waiting for approval' : 'No expenses here'}</div></div>`}</div>`;
+    box.querySelectorAll('[data-xf]').forEach(b => b.onclick = () => { FN.ex = b.dataset.xf; drawExpenses(box, D); });
+    box.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => openExpenseCard(E.find(e => e.id === b.dataset.ex), finReload));
+  }
+
+  // ---------- Event audit ----------
+  function evTotals(name) {
+    const D = FN.d, inc = D.ayanat.filter(a => valid(a) && a.event === name), exp = D.expenses.filter(e => e.event === name && e.status !== 'Rejected');
+    const ti = inc.reduce((t, a) => t + a.amount, 0), te = exp.filter(e => e.status !== 'Pending').reduce((t, e) => t + e.amount, 0), tp = exp.filter(e => e.status === 'Pending').reduce((t, e) => t + e.amount, 0);
+    return { inc, exp, ti, te, tp, bal: ti - te };
+  }
+  function drawEvents(box, D) {
+    const evs = D.events.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    box.innerHTML = `<div class="hint" style="text-align:left;margin:0 4px 10px">Every ayanat and expense tagged with an event comes into its audit by itself. Tap an event to see income, expenses and balance, or to download the audit.</div>
+      ${evs.map(e => { const t = evTotals(e.name); return `<button class="acard evcard" data-evn="${esc(e.name)}"><div class="row1"><div class="who"><b>${esc(e.name)}</b><span>${e.date ? esc(fdate(e.date)) : 'No date'}${e.status === 'Closed' ? ' · Closed' : ''}</span></div><span class="status ${t.bal >= 0 ? 'st-good' : 'st-closed'}">${t.bal >= 0 ? '' : '−'}${rs(Math.abs(t.bal))}</span></div>
+        <div class="evbar"><div><span>Income</span><b class="greent">${rs(t.ti)}</b></div><div><span>Expenses</span><b class="redt">${rs(t.te)}</b></div>${e.budget ? `<div><span>Budget</span><b>${rs(e.budget)}</b></div>` : ''}</div>
+        ${t.tp ? `<div class="hint" style="text-align:left;margin-top:6px">${rs(t.tp)} more waiting for approval</div>` : ''}</button>`; }).join('') || `<div class="empty">${I.star}<div>No events yet. Tap + to add one, e.g. Nuqta e Aghaz.</div></div>`}`;
+    box.querySelectorAll('[data-evn]').forEach(b => b.onclick = () => openEventAudit(b.dataset.evn));
+  }
+  function openEventEditor(ev) {
+    const D = FN.d, sug = (D.tzEvents || []).filter(n => !D.events.some(e => e.name === n));
+    const s = sheet(`<h3>${ev ? 'Edit event' : 'New event'}</h3>
+      <div class="field"><label>Event name</label><input class="input" id="en" list="enl" value="${esc(ev ? ev.name : '')}" placeholder="e.g. Nuqta e Aghaz 2026"><datalist id="enl">${sug.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="field"><label>Date</label><input class="input" type="date" id="ed" value="${ev && ev.date ? ev.date.slice(0, 10) : ''}"></div>
+      <div class="field"><label>Budget (optional)</label><input class="input" id="eb" inputmode="numeric" value="${ev && ev.budget ? ev.budget : ''}"></div></div>
+      <div class="field"><label>Status</label>${sel('est', [['Open', 'Open — expenses can be added'], ['Closed', 'Closed']], ev ? ev.status : 'Open')}</div>
+      <div class="field"><label>Notes</label><input class="input" id="eno" value="${esc(ev ? ev.notes : '')}"></div>
+      <button class="btn btn-blue btn-block" id="esv">Save</button>`);
+    s.querySelector('#esv').onclick = async () => {
+      const name = s.querySelector('#en').value.trim();
+      try { await api('saveFinEvent', { event: { old: ev ? ev.name : '', name, date: s.querySelector('#ed').value, budget: s.querySelector('#eb').value, status: s.querySelector('#est').value, notes: s.querySelector('#eno').value } }); s.remove(); toast('Saved'); await finReload(); if (ev) openEventAudit(name); } catch (e) { toast(e.message); }
+    };
+  }
+  function openEventAudit(name) {
+    const ev = FN.d.events.find(e => e.name === name); if (!ev) return;
+    const t = evTotals(name), cats = {};
+    t.exp.filter(e => e.status !== 'Pending').forEach(e => cats[e.cat] = (cats[e.cat] || 0) + e.amount);
+    const maxC = Math.max(1, ...Object.values(cats));
+    const s = sheet(`<div class="shead"><span class="av big">${I.star}</span><div style="flex:1;min-width:0"><h3>${esc(name)}</h3><div class="subt" style="margin:0">${ev.date ? esc(fdate(ev.date)) : 'No date'}${ev.status === 'Closed' ? ' · Closed' : ''}</div></div></div>
+      <div class="dstats" style="margin-top:12px"><div><b class="greent">${rs(t.ti)}</b><span>Income</span></div><div><b class="redt">${rs(t.te)}</b><span>Expenses</span></div><div><b>${t.bal < 0 ? '−' : ''}${rs(Math.abs(t.bal))}</b><span>${t.bal < 0 ? 'Short' : 'Balance'}</span></div></div>
+      ${ev.budget ? `<div class="bp"><span>Budget used: ${rs(t.te)} of ${rs(ev.budget)}</span><div class="progress"><i style="width:${Math.min(100, pct(t.te, ev.budget))}%;${t.te > ev.budget ? 'background:var(--red)' : ''}"></i></div></div>` : ''}
+      ${t.tp ? `<div class="notice" style="margin-top:8px">${rs(t.tp)} of expenses still waiting for approval — not counted yet.</div>` : ''}
+      <div class="ibar"><button class="btn btn-wa" id="eai">${I.plus}Income</button><button class="btn btn-rm" id="eae">${I.plus}Expense</button><button class="btn btn-call" id="eax">${I.download}Audit</button><button class="btn btn-sv" id="eaed">${I.file}Edit</button></div>
+      ${Object.keys(cats).length ? `<div class="mhead"><span>Where the money went</span></div><div class="catbars">${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div><span>${CAT_IC[c] || ''} ${esc(c)}</span><i style="width:${Math.round(v * 100 / maxC)}%"></i><b>${rs(v)}</b></div>`).join('')}</div>` : ''}
+      <div class="mhead"><span>Income · ${t.inc.length}</span><span>${rs(t.ti)}</span></div><div class="rows">${t.inc.map(ayRow).join('') || '<div class="empty" style="padding:16px">No income tagged yet</div>'}</div>
+      <div class="mhead"><span>Expenses · ${t.exp.length}</span><span>${rs(t.te)}</span></div><div class="rows">${t.exp.map(e => exRow(e)).join('') || '<div class="empty" style="padding:16px">No expenses tagged yet</div>'}</div>`);
+    const again = async () => { await finReload(); openEventAudit(name); };
+    s.querySelector('#eai').onclick = () => { s.remove(); openNewRaseed(null, { event: name }); };
+    s.querySelector('#eae').onclick = () => { s.remove(); openExpense(null, { event: name }, again); };
+    s.querySelector('#eaed').onclick = () => { s.remove(); openEventEditor(ev); };
+    s.querySelector('#eax').onclick = () => auditXlsx(ev, t);
+    s.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => { s.remove(); openRaseed(FN.d.ayanat.find(a => a.id === b.dataset.rv)); });
+    s.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { s.remove(); openExpenseCard(FN.d.expenses.find(e => e.id === b.dataset.ex), again); });
+  }
+  async function auditXlsx(ev, t) {
+    try { await loadXlsx(); } catch (e) { return toast(e.message); }
+    const d = x => x ? fdate(x) : '';
+    const summary = [['Event audit', ev.name], ['Date', d(ev.date)], ['Made on', fdate(new Date().toISOString())], [], ['Total income', t.ti], ['Total expenses (approved + paid)', t.te], ['Balance', t.bal], ['Budget', ev.budget || ''], ['Waiting approval (not counted)', t.tp], [], ['Expenses by category']];
+    const cats = {}; t.exp.filter(e => e.status !== 'Pending').forEach(e => cats[e.cat] = (cats[e.cat] || 0) + e.amount); Object.entries(cats).forEach(([c, v]) => summary.push([c, v]));
+    const inc = [['Date', 'Raseed no.', 'From', 'Amount', 'Mad', 'Kind', 'Received by', 'Note']].concat(t.inc.map(a => [d(a.date), a.no, a.name, a.amount, a.mad, a.kind, a.by, a.note]));
+    const exp = [['Date', 'Category', 'Description', 'Amount', 'Spent by', 'Status', 'Approved by', 'Paid via', 'Bill photo']].concat(t.exp.map(e => [d(e.date), e.cat, e.desc, e.amount, e.byName, e.status, e.approvedBy, e.paidVia, e.photos.length ? 'Yes' : 'No']));
+    const wb = XLSX.utils.book_new();
+    [['Summary', summary], ['Income', inc], ['Expenses', exp]].forEach(([n, rows]) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = rows[0].map((_, i) => ({ wch: i === 2 || n === 'Summary' && i === 0 ? 32 : 16 })); XLSX.utils.book_append_sheet(wb, ws, n); });
+    XLSX.writeFile(wb, 'Audit ' + ev.name.replace(/[^\w .-]+/g, ' ').trim() + '.xlsx');
+    toast('Audit downloaded');
+  }
+
+  // ---------- Import old raseed books (Excel) ----------
+  function openImportAyanat() {
+    const s = sheet(`<h3>Import raseed books from Excel</h3><div class="subt">Columns like raseed no., name, amount, type (Khusoosi / Mahana / Umoomi), date, book no. Duplicate raseed numbers are skipped.</div>
+      <div class="field"><input class="input" type="file" id="imf" accept=".xlsx,.xls,.csv"></div><div id="imb"></div>`);
+    const F = [['no', 'Raseed no.', /raseed|rseed|receipt|rasid|رسید|^no\.?$|serial|number/i], ['name', 'Name', /name|naam|jinab|donor|muawin|جناب|نام/i], ['amount', 'Amount', /amount|raqam|rqm|rs|rupee|رقم/i],
+      ['mad', 'Type (mad)', /type|mad|category|nature|بمد/i], ['date', 'Date', /date|tareekh|tarikh|تاریخ|مورخہ/i], ['book', 'Book no.', /book|کتاب/i], ['phone', 'Phone', /phone|mobile|contact|whatsapp|cell/i], ['by', 'Received by', /recei|wusool|collect|وصول/i], ['note', 'Note', /note|remark|comment/i]];
+    s.querySelector('#imf').onchange = async () => {
+      const f = s.querySelector('#imf').files[0]; if (!f) return;
+      const box = s.querySelector('#imb'); box.innerHTML = '<div class="spinner"></div>';
+      try { await loadXlsx(); } catch (e) { box.textContent = e.message; return; }
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+      const sheets = wb.SheetNames.map(n => ({ n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, blankrows: false, raw: false, defval: '', dateNF: 'yyyy-mm-dd' }) })).filter(x => x.rows.length > 1);
+      if (!sheets.length) { box.textContent = 'This file looks empty'; return; }
+      let pick = sheets.map(x => x.n);
+      const draw = () => {
+        const use = sheets.filter(x => pick.includes(x.n)), head = (use[0] || sheets[0]).rows[0].map(h => String(h).trim());
+        const map = {}; F.forEach(([k, , re]) => { const taken = Object.values(map); const i = head.findIndex((h, j) => re.test(h) && !taken.includes(j) && !(k === 'no' && /phone|mobile|contact/i.test(h))); map[k] = i; });
+        const total = use.reduce((t, x) => t + x.rows.length - 1, 0);
+        box.innerHTML = `${sheets.length > 1 ? `<label class="lbl2">Sheets (one per book?)</label><div class="chips">${sheets.map(x => `<button class="chip ${pick.includes(x.n) ? 'on' : ''}" data-sh="${esc(x.n)}">${esc(x.n)}<span class="n">${x.rows.length - 1}</span></button>`).join('')}</div>` : ''}
+          <label class="lbl2">Which column is which?</label>
+          <div class="mapgrid">${F.map(([k, l]) => `<span>${l}</span><select class="input" data-mp="${k}"><option value="-1">—</option>${head.map((h, i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('')}</select>`).join('')}</div>
+          <div class="field" style="margin-top:10px"><label>Book no. (if not in a column${sheets.length > 1 ? ' — sheet name is used when it is a number' : ''})</label><input class="input" id="imbk" placeholder="e.g. 470"></div>
+          <div class="field"><label>Event (optional — tag all these to an event)</label><select class="input" id="imev"><option value="">None</option>${FN.d.events.map(e => `<option>${esc(e.name)}</option>`).join('')}</select></div>
+          <button class="btn btn-blue btn-block" id="imgo">Import ${total} rows</button>`;
+        box.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const n = b.dataset.sh; pick = pick.includes(n) ? pick.filter(x => x !== n) : pick.concat(n); if (!pick.length) pick = [n]; draw(); });
+        box.querySelector('#imgo').onclick = async () => {
+          const m = {}; box.querySelectorAll('[data-mp]').forEach(x => m[x.dataset.mp] = +x.value);
+          if (m.no < 0 || m.name < 0 || m.amount < 0) return toast('Choose the raseed no., name and amount columns');
+          const bk = box.querySelector('#imbk').value.trim(), event = box.querySelector('#imev').value, rows = [];
+          use.forEach(x => x.rows.slice(1).forEach(r => { const o = {}; F.forEach(([k]) => { if (m[k] >= 0) o[k] = String(r[m[k]] == null ? '' : r[m[k]]).trim(); }); if (!o.book) o.book = bk || (/^\d+$/.test(x.n.trim()) ? x.n.trim() : ''); o.event = event; if (o.no || o.name) rows.push(o); }));
+          const b = box.querySelector('#imgo'); b.disabled = true; b.textContent = 'Importing…';
+          try {
+            const j = await api('importAyanat', { rows });
+            box.innerHTML = `<div class="notice">${I.check} ${j.added} raseeds imported${j.newDonors ? ', ' + j.newDonors + ' new names added to Donors' : ''}.</div>
+              ${j.skipped.length ? `<div class="mhead"><span>Skipped · ${j.skipped.length}</span></div><div class="gapgrid" style="grid-template-columns:1fr">${j.skipped.slice(0, 80).map(x => `<span style="text-align:left">Row ${x.line}${x.no ? ' · #' + esc(x.no) : ''}: ${esc(x.why)}</span>`).join('')}</div>` : ''}`;
+            finReload();
+          } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Import'; }
+        };
+      };
+      draw();
+    };
+  }
+
   const finGuard = () => { if (!hasPerm('finance')) { location.hash = '#/app'; return false; } return true; };
   async function renderFinance() {
     if (!finGuard()) return;
-    shell('Bait-ul-Maal', 'Finance', '<div class="spinner"></div>', '#/app');
+    shell('Finance', 'Ayanat, expenses & donors', '<div class="spinner"></div>', '#/app');
     try { FN.d = await api('finance'); } catch (e) { document.querySelector('.main').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     drawFinance();
   }
   async function finReload() { try { FN.d = await api('finance'); } catch (e) { toast(e.message); } drawFinance(); }
   function drawFinance() {
     const D = FN.d, main = document.querySelector('.main');
-    const tabs = `<div class="seg">${[['ayanat', 'Ayanat'], ['donors', 'Muawneen'], ['books', 'Books']].map(([k, l]) => `<button class="${FN.tab === k ? 'on' : ''}" data-ft="${k}">${l}</button>`).join('')}</div>`;
+    const tabs = `<div class="seg seg5">${[['ayanat', 'Ayanat'], ['expenses', 'Expenses'], ['donors', 'Donors'], ['events', 'Events'], ['books', 'Books']].map(([k, l]) => `<button class="${FN.tab === k ? 'on' : ''}" data-ft="${k}">${l}</button>`).join('')}</div>`;
     main.innerHTML = tabs + '<div id="fbody"></div>';
     main.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { FN.tab = b.dataset.ft; drawFinance(); window.scrollTo(0, 0); });
-    ({ ayanat: drawAyanat, donors: drawDonors, books: drawBooks }[FN.tab])(document.getElementById('fbody'), D);
+    ({ ayanat: drawAyanat, expenses: drawExpenses, donors: drawDonors, events: drawEvents, books: drawBooks }[FN.tab])(document.getElementById('fbody'), D);
     let fab = document.getElementById('fab'); if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.setAttribute('aria-label', 'Add'); fab.innerHTML = I.plus; $app.appendChild(fab); }
-    fab.onclick = () => FN.tab === 'donors' ? openDonor(null) : FN.tab === 'books' ? openBook(null) : openNewRaseed();
+    fab.onclick = () => ({ donors: () => openDonor(null), books: () => openBook(null), events: () => openEventEditor(null), expenses: () => openExpense(null, {}, finReload) }[FN.tab] || (() => openNewRaseed()))();
   }
   const fdate = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
   const valid = a => a.status !== 'Mansookh';
-  function openNewRaseed(donor) {
-    const s = sheet(`<h3>New raseed</h3><div class="subt">${donor ? 'For ' + esc(donor.name) : 'Which kind?'}</div>
+  function openNewRaseed(donor, pre) {
+    pre = pre || {};
+    const s = sheet(`<h3>${pre.event ? 'Add income' : 'New raseed'}</h3><div class="subt">${donor ? 'For ' + esc(donor.name) : pre.event ? 'For ' + esc(pre.event) : 'Which kind?'}</div>
       <button class="opt2" data-k="Physical"><span class="av">${I.book}</span><span><b>From the raseed book</b><small>Enter a paper raseed: book no., raseed no. & photo</small></span></button>
-      <button class="opt2" data-k="Digital"><span class="av" style="background:var(--ink-1);color:#fff">${I.file}</span><span><b>Digital raseed</b><small>The app makes the raseed — send it on WhatsApp</small></span></button>`);
-    s.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { s.remove(); openAyanat(b.dataset.k, null, donor); });
+      <button class="opt2" data-k="Digital"><span class="av" style="background:var(--ink-1);color:#fff">${I.file}</span><span><b>Digital raseed</b><small>The app makes the raseed — send it on WhatsApp</small></span></button>
+      ${donor ? '' : `<button class="opt2" data-k="Other"><span class="av" style="background:var(--green-soft);color:var(--green)">${I.wallet}</span><span><b>Other income</b><small>Sponsor, tickets, stall — money without a raseed</small></span></button>`}
+      ${donor || pre.event ? '' : `<button class="opt2" data-k="Import"><span class="av" style="background:var(--amber-soft);color:var(--amber)">${I.download}</span><span><b>Import old raseed books</b><small>From Excel files — all at once</small></span></button>`}`);
+    s.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { s.remove(); b.dataset.k === 'Import' ? openImportAyanat() : openAyanat(b.dataset.k, null, donor, pre); });
   }
   const monName = k => { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' }); };
   function drawAyanat(box, D) {
@@ -1571,8 +1775,10 @@
     const list = A.filter(a => !q || [a.name, a.no, a.book, a.mad].join(' ').toLowerCase().includes(q)).sort((x, y) => (y.date || '').localeCompare(x.date || '') || (y.addedAt || '').localeCompare(x.addedAt || ''));
     const groups = []; list.forEach(a => { const k = (a.date || '').slice(0, 7) || '—'; let g = groups.find(x => x.k === k); if (!g) groups.push(g = { k, items: [] }); g.items.push(a); });
     box.innerHTML = `
-      <div class="kpis"><div class="kpi green"><b>${rs(mon.reduce((t, a) => t + a.amount, 0))}</b><span>This month · ${mon.length}</span></div>
-        <div class="kpi"><b>${rs(yr.reduce((t, a) => t + a.amount, 0))}</b><span>This year · ${yr.length}</span></div></div>
+      <div class="kpis"><div class="kpi green"><b>${rs(mon.reduce((t, a) => t + a.amount, 0))}</b><span>In this month</span></div>
+        <div class="kpi red"><b>${rs(D.expenses.filter(e => e.status === 'Paid' && (e.date || '').slice(0, 7) === mk).reduce((t, e) => t + e.amount, 0))}</b><span>Spent this month</span></div>
+        <div class="kpi"><b>${rs(A.filter(valid).reduce((t, a) => t + a.amount, 0) - D.expenses.filter(e => e.status === 'Paid').reduce((t, e) => t + e.amount, 0))}</b><span>Balance (all time)</span></div></div>
+      <div class="hint" style="text-align:left;margin:-4px 4px 10px">This year: ${rs(yr.reduce((t, a) => t + a.amount, 0))} in ${yr.length} raseeds</div>
       <div class="search" style="margin-bottom:6px">${I.search}<input class="input" id="aq" placeholder="Search name or raseed no." value="${esc(FN.aq)}"></div>
       ${groups.map(g => `<div class="mhead"><span>${g.k === '—' ? 'No date' : esc(monName(g.k))}</span><span>${rs(g.items.filter(valid).reduce((t, a) => t + a.amount, 0))}</span></div>
         <div class="rows">${g.items.map(ayRow).join('')}</div>`).join('') || `<div class="empty">${I.wallet}<div>${A.length ? 'Nothing matches' : 'No raseed yet. Tap + to enter one from the raseed book or make a digital raseed.'}</div></div>`}`;
@@ -1582,7 +1788,7 @@
   function ayRow(a) {
     const d = a.date ? new Date(a.date) : null;
     return `<button class="frow" data-rv="${esc(a.id)}"><span class="av ${a.kind === 'Digital' ? 'dk' : ''}">${d ? `<b>${d.getDate()}</b><i>${d.toLocaleString('en-US', { month: 'short' })}</i>` : I.file}</span>
-      <span class="tx"><b>${esc(a.name)}</b><small>#${esc(a.no)} · ${esc(a.mad || '')}${a.kind === 'Digital' ? ' · Digital' : a.book ? ' · Book ' + esc(a.book) : ''}</small></span>
+      <span class="tx"><b>${esc(a.name)}</b><small>${a.kind === 'Other' ? 'Other income' : '#' + esc(a.no) + ' · ' + esc(a.mad || '')}${a.kind === 'Digital' ? ' · Digital' : a.book ? ' · Book ' + esc(a.book) : ''}${a.event ? ' · ' + esc(a.event) : ''}</small></span>
       <span class="amt ${valid(a) ? '' : 'x'}">${valid(a) ? rs(a.amount) : 'Cancelled'}</span></button>`;
   }
   async function showPhotos(a) {
@@ -1591,28 +1797,32 @@
     for (const id of a.photos) { try { out.push((await api('finPhoto', { id })).data); } catch (e) { toast(e.message); } }
     s.querySelector('#phx').innerHTML = out.map(u => `<img src="${u}" alt="" style="width:100%;border-radius:10px;margin-bottom:8px">`).join('') || 'Could not load';
   }
-  function openAyanat(kind, a, donor) {
-    const D = FN.d, ed = !!a, phys = kind !== 'Digital';
-    let donorId = a ? a.donorId : donor ? donor.id : '', mad = a ? a.mad : donor && ['Khusoosi', 'Mahana', 'Umoomi'].includes(donor.type) ? donor.type : 'Umoomi', photos = [];
+  function openAyanat(kind, a, donor, pre) {
+    pre = pre || {};
+    const D = FN.d, ed = !!a, other = kind === 'Other', phys = kind === 'Physical';
+    let donorId = a ? a.donorId : donor ? donor.id : '', mad = a ? a.mad : pre.event ? 'Event' : donor && ['Khusoosi', 'Mahana', 'Umoomi'].includes(donor.type) ? donor.type : 'Umoomi', photos = [];
+    const evOpts = D.events.filter(e => e.status !== 'Closed' || (a && a.event === e.name)).map(e => e.name);
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    const s = sheet(`<h3>${ed ? 'Edit raseed ' + esc(a.no) : phys ? 'Enter a raseed from the book' : 'Make a digital raseed'}</h3>
+    const s = sheet(`<h3>${ed ? (other ? 'Edit income' : 'Edit raseed ' + esc(a.no)) : other ? 'Other income' : phys ? 'Enter a raseed from the book' : 'Make a digital raseed'}</h3>
+      ${other && !ed ? '<div class="subt">Money that came without a raseed — sponsor, tickets, stall etc.</div>' : ''}
       ${phys ? `<div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <div class="field"><label>Book no.</label><input class="input" id="rb" list="rbl" value="${esc(a ? a.book : FN.lastBook || '')}" placeholder="optional"><datalist id="rbl">${D.books.map(b => `<option value="${esc(b.book)}">`).join('')}</datalist></div>
-        <div class="field"><label>Raseed no.</label><input class="input" id="rn" inputmode="numeric" value="${esc(a ? a.no : '')}" ${ed ? 'disabled' : ''} placeholder="023466"></div></div>` : (ed ? '' : '<div class="notice">The app gives the next digital raseed number by itself.</div>')}
-      <div class="field"><label>Jinab (who gave it)</label><input class="input" id="rj" value="${esc(a ? a.name : donor ? donor.name : '')}" placeholder="Search Muawneen or write a new name" autocomplete="off"><div id="rjs" class="plist"></div><div class="hint" id="rjl" style="text-align:left"></div></div>
+        <div class="field"><label>Raseed no.</label><input class="input" id="rn" inputmode="numeric" value="${esc(a ? a.no : '')}" ${ed ? 'disabled' : ''} placeholder="023466"></div></div>` : (ed || other ? '' : '<div class="notice">The app gives the next digital raseed number by itself.</div>')}
+      <div class="field"><label>${other ? 'From (source)' : 'Jinab (who gave it)'}</label><input class="input" id="rj" value="${esc(a ? a.name : donor ? donor.name : '')}" placeholder="Search donors or write a new name" autocomplete="off"><div id="rjs" class="plist"></div><div class="hint" id="rjl" style="text-align:left"></div></div>
       <div class="field" id="rpf"><label>Phone (for a new person)</label><input class="input" id="rp" inputmode="tel" placeholder="03xx xxxxxxx"></div>
       <div class="field"><label>Amount (Rs)</label><input class="input" id="ra" inputmode="numeric" value="${a ? a.amount : ''}"><div class="hint" id="raw" dir="rtl" style="text-align:right"></div></div>
-      <div class="field"><label>Mad (for)</label><div class="chips" id="rm" style="flex-wrap:wrap">${D.mads.map(m => `<button class="chip ${mad === m ? 'on' : ''}" data-md="${m}">${m}</button>`).join('')}</div><input class="input" id="rmo" placeholder="or write something else (e.g. Nuqta e Aghaz)" value="${esc(D.mads.includes(mad) ? '' : mad)}"></div>
+      <div class="field"><label>Event</label><select class="input" id="rev"><option value="">None</option>${evOpts.map(n => `<option ${((a && a.event) || pre.event) === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+      <div class="field" ${other ? 'style="display:none"' : ''}><label>Mad (for)</label><div class="chips" id="rm" style="flex-wrap:wrap">${D.mads.map(m => `<button class="chip ${mad === m ? 'on' : ''}" data-md="${m}">${m}</button>`).join('')}</div><input class="input" id="rmo" placeholder="or write something else (e.g. Nuqta e Aghaz)" value="${esc(D.mads.includes(mad) ? '' : mad)}"></div>
       <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <div class="field"><label>Date</label><input class="input" type="date" id="rd" value="${a && a.date ? a.date.slice(0, 10) : today}"></div>
-        <div class="field"><label>Maqam</label><input class="input" id="rq" value="${esc(a ? a.muqam : D.muqam)}"></div></div>
+        <div class="field" ${other ? 'style="display:none"' : ''}><label>Maqam</label><input class="input" id="rq" value="${esc(a ? a.muqam : D.muqam)}"></div></div>
       <div class="field"><label>Received by</label><input class="input" id="rby" value="${esc(a ? a.by : S.user.name || '')}"></div>
       ${phys ? `<div class="field"><label>Photo of the raseed (both halves)</label><input class="input" type="file" id="rph" accept="image/*" multiple>${a && a.photos.length ? `<div class="hint" style="text-align:left">${a.photos.length} photo saved. New photos are added to it.</div>` : ''}</div>` : ''}
       <div class="field"><label>Note</label><input class="input" id="rnt" value="${esc(a && valid(a) ? a.note : '')}"></div>
-      <button class="btn btn-blue btn-block" id="rsave">${ed ? 'Save' : phys ? 'Save raseed' : 'Make raseed'}</button>
+      <button class="btn btn-blue btn-block" id="rsave">${ed ? 'Save' : other ? 'Save income' : phys ? 'Save raseed' : 'Make raseed'}</button>
       ${ed ? `<button class="btn btn-block ${valid(a) ? 'btn-rm' : 'btn-sv'}" id="rcan" style="margin-top:8px">${valid(a) ? 'Cancel this raseed (Mansookh)' : 'Restore this raseed'}</button>` : ''}`);
     const $ = id => s.querySelector('#' + id);
-    const showLink = () => { const d = D.donors.find(x => x.id === donorId); $('rjl').innerHTML = d ? `${I.check} Muawin: <b>${esc(d.name)}</b>${d.phone ? ' · ' + esc(d.phone) : ''} <button class="linkbtn" id="rjx">change</button>` : ($('rj').value.trim() ? 'New person — will be added to Muawneen' : ''); $('rpf').style.display = d ? 'none' : ''; const x = $('rjx'); if (x) x.onclick = () => { donorId = ''; showLink(); $('rj').focus(); }; };
+    const showLink = () => { const d = D.donors.find(x => x.id === donorId); $('rjl').innerHTML = d ? `${I.check} Donor: <b>${esc(d.name)}</b>${d.phone ? ' · ' + esc(d.phone) : ''} <button class="linkbtn" id="rjx">change</button>` : ($('rj').value.trim() && !other ? 'New person — will be added to Donors' : ''); $('rpf').style.display = d || other ? 'none' : ''; const x = $('rjx'); if (x) x.onclick = () => { donorId = ''; showLink(); $('rj').focus(); }; };
     $('rj').oninput = () => {
       donorId = ''; const q = $('rj').value.trim().toLowerCase();
       const m = q.length < 2 ? [] : D.donors.filter(d => (d.name + ' ' + d.phone).toLowerCase().includes(q)).slice(0, 6);
@@ -1628,12 +1838,12 @@
     $('rsave').onclick = async () => {
       const b = $('rsave'); b.disabled = true; b.textContent = 'Saving…';
       const body = { id: a ? a.id : '', kind, book: $('rb') ? $('rb').value.trim() : '', no: $('rn') ? $('rn').value.trim() : '', name: $('rj').value.trim(), donorId, phone: $('rp').value,
-        amount: $('ra').value, mad: $('rmo').value.trim() || mad, date: $('rd').value, muqam: $('rq').value, by: $('rby').value, note: $('rnt').value, photos };
+        amount: $('ra').value, mad: other ? 'Event' : ($('rmo').value.trim() || mad), event: $('rev').value, date: $('rd').value, muqam: $('rq').value, by: $('rby').value, note: $('rnt').value, photos };
       try {
         const j = await api('saveAyanat', { raseed: body });
         if (body.book) FN.lastBook = body.book;
         s.remove(); toast(ed ? 'Saved' : 'Raseed ' + j.no + ' saved'); await finReload();
-        if (!ed && kind === 'Digital') openRaseed(FN.d.ayanat.find(x => x.id === j.id));
+        if (pre.event) openEventAudit(pre.event); else if (!ed && kind === 'Digital') openRaseed(FN.d.ayanat.find(x => x.id === j.id));
       } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Save'; }
     };
     if ($('rcan')) $('rcan').onclick = async () => {
@@ -1698,12 +1908,13 @@
   async function openRaseed(a) {
     if (!a) return;
     const s = sheet(`<div class="shead"><div><h3>${esc(a.name)}</h3><div class="subt">${rs(a.amount)} · ${esc(a.mad)} · ${esc(fdate(a.date))}</div></div>${valid(a) ? '' : '<span class="status st-closed">Cancelled</span>'}</div>
-      <div id="rimg" class="rimg"><div class="spinner"></div></div>
+      ${a.kind === 'Other' ? '' : '<div id="rimg" class="rimg"><div class="spinner"></div></div>'}
       <div class="ibar"><button class="btn btn-wa" id="rshare">${I.wa}Send</button><button class="btn btn-call" id="rdl">${I.download}Save</button>
         ${a.photos && a.photos.length ? `<button class="btn btn-sv" id="rph">${I.media}Photo</button>` : ''}<button class="btn btn-sv" id="red">${I.file}Edit</button></div>
-      <div class="kv2"><span>Raseed</span><b>${esc(a.no)}${a.book ? ' · Book ' + esc(a.book) : ''}</b><span>Received by</span><b>${esc(a.by)}</b><span>Entered by</span><b>${esc(a.addedBy)}</b>${a.note ? `<span>Note</span><b>${esc(a.note)}</b>` : ''}</div>`);
+      <div class="kv2"><span>Raseed</span><b>${esc(a.no)}${a.book ? ' · Book ' + esc(a.book) : ''}</b><span>Received by</span><b>${esc(a.by)}</b>${a.event ? `<span>Event</span><b>${esc(a.event)}</b>` : ''}<span>Entered by</span><b>${esc(a.addedBy)}</b>${a.note ? `<span>Note</span><b>${esc(a.note)}</b>` : ''}</div>`);
     s.querySelector('#red').onclick = () => { s.remove(); openAyanat(a.kind, a); };
     const ph = s.querySelector('#rph'); if (ph) ph.onclick = () => showPhotos(a);
+    if (a.kind === 'Other') { ['rshare', 'rdl'].forEach(x => s.querySelector('#' + x).remove()); return; }
     let blob;
     try { const cv = await raseedCanvas(a); s.querySelector('#rimg').innerHTML = `<img src="${cv.toDataURL('image/png')}" alt="">`; blob = await new Promise(r => cv.toBlob(r, 'image/png')); }
     catch (e) { s.querySelector('#rimg').textContent = 'Could not draw the raseed'; return; }
@@ -1766,7 +1977,7 @@
     s.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => { s.remove(); openRaseed(FN.d.ayanat.find(a => a.id === b.dataset.rv)); });
   }
   function openDonor(d) {
-    const s = sheet(`<h3>${d ? 'Edit muawin' : 'Add a muawin'}</h3>
+    const s = sheet(`<h3>${d ? 'Edit donor' : 'Add a donor'}</h3>
       <div class="field"><label>Name</label><input class="input" id="dn" value="${esc(d ? d.name : '')}"></div>
       <div class="field"><label>Phone (WhatsApp)</label><input class="input" id="dp" inputmode="tel" value="${esc(d ? d.phone : '')}"></div>
       <div class="field"><label>Other numbers</label><input class="input" id="dps" value="${esc(d ? d.phones : '')}"></div>
