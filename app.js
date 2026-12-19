@@ -92,7 +92,7 @@
   // ---------- fast loading: keep read data on the phone, refresh quietly in the background ----------
   // TTL = how long data counts as fresh (no network at all). After that it is still shown instantly and refreshed behind the scenes.
   const MIN = 60000;
-  const TTL = { eventPeople: 360 * MIN, events: 360 * MIN, meta: 60 * MIN, structure: 30 * MIN, msgPeople: 60 * MIN, site: 60 * MIN, media: 15 * MIN, reports: 10 * MIN, getReport: 10 * MIN, progress: 10 * MIN, stats: 5 * MIN, list: 5 * MIN, members: 5 * MIN, memberHistory: 5 * MIN, users: 10 * MIN, inbox: 1 * MIN };
+  const TTL = { eventPeople: 360 * MIN, events: 360 * MIN, meta: 60 * MIN, structure: 30 * MIN, msgPeople: 60 * MIN, site: 60 * MIN, media: 15 * MIN, reports: 10 * MIN, getReport: 10 * MIN, progress: 10 * MIN, stats: 5 * MIN, list: 5 * MIN, members: 5 * MIN, memberHistory: 5 * MIN, users: 10 * MIN, inbox: 1 * MIN, finance: 5 * MIN };
   // after a change, which saved data is out of date (anything not listed here keeps its data)
   const STATIC = ['eventPeople', 'events', 'meta', 'structure', 'msgPeople', 'site', 'media', 'reports', 'getReport', 'progress'];
   const DIRTY = {
@@ -191,7 +191,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, finance: renderFinance, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -452,6 +452,7 @@
         ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} total</small></div></a>` : ''}
         ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Arkan · Umeedwaran · Rufaqa · Karkunan</small></div></a>` : ''}
         ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants, contact & Tanzeem</small></div></a>` : ''}
+        ${hasPerm('finance') ? `<a class="tile" href="#/app/finance"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.wallet}</div><div><b>Bait-ul-Maal</b><small>Ayanat, raseed & Muawneen</small></div></a>` : ''}
         ${isAdmin() ? `
         <a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>Zone by zone</small></div></a>
         <a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>
@@ -1518,6 +1519,290 @@
   }
   const svBtn = (o, cls) => o.phone ? `<button class="${cls || 'btn btn-sv'}" data-vc="${esc(JSON.stringify({ name: o.name, phone: o.phone, reg: o.reg, zone: o.zone, campus: o.campus, dept: o.dept, hostel: o.hostel }))}">${I.plus} Save contact</button>` : '';
   document.addEventListener('click', e => { const b = e.target.closest('[data-vc]'); if (!b) return; e.preventDefault(); e.stopPropagation(); try { saveContact(JSON.parse(b.dataset.vc)); } catch (x) { toast('Could not open contact'); } }, true);
+  // ---------- Bait-ul-Maal (finance) ----------
+  const FN = { tab: 'ayanat', q: '', aq: '', type: 'All', d: null };
+  const rs = n => 'Rs ' + Number(n || 0).toLocaleString('en-US');
+  const MAD_UR = { Khusoosi: 'خصوصی', Mahana: 'ماہانہ', Umoomi: 'عمومی', Event: 'ایونٹ' };
+  const UR_MONTHS = ['جنوری', 'فروری', 'مارچ', 'اپریل', 'مئی', 'جون', 'جولائی', 'اگست', 'ستمبر', 'اکتوبر', 'نومبر', 'دسمبر'];
+  const UR_N = ('ایک دو تین چار پانچ چھ سات آٹھ نو دس گیارہ بارہ تیرہ چودہ پندرہ سولہ سترہ اٹھارہ انیس بیس اکیس بائیس تئیس چوبیس پچیس چھبیس ستائیس اٹھائیس انتیس تیس اکتیس بتیس تینتیس چونتیس پینتیس چھتیس سینتیس اڑتیس انتالیس چالیس اکتالیس بیالیس تینتالیس چوالیس پینتالیس چھیالیس سینتالیس اڑتالیس انچاس پچاس اکیاون باون ترپن چون پچپن چھپن ستاون اٹھاون انسٹھ ساٹھ اکسٹھ باسٹھ ترسٹھ چونسٹھ پینسٹھ چھیاسٹھ سڑسٹھ اڑسٹھ انہتر ستر اکہتر بہتر تہتر چوہتر پچہتر چھہتر ستتر اٹھہتر اناسی اسی اکیاسی بیاسی تراسی چوراسی پچاسی چھیاسی ستاسی اٹھاسی نواسی نوے اکانوے بانوے ترانوے چورانوے پچانوے چھیانوے ستانوے اٹھانوے ننانوے').split(' ');
+  function urduWords(n) {
+    n = Math.floor(Number(n) || 0); if (!n) return 'صفر';
+    const out = [], part = (v, w) => { if (v) out.push(UR_N[v - 1] + ' ' + w); };
+    part(Math.floor(n / 10000000), 'کروڑ'); n %= 10000000;
+    part(Math.floor(n / 100000), 'لاکھ'); n %= 100000;
+    part(Math.floor(n / 1000), 'ہزار'); n %= 1000;
+    part(Math.floor(n / 100), 'سو'); n %= 100;
+    if (n) out.push(UR_N[n - 1]);
+    return out.join(' ') + ' صرف';
+  }
+  const finGuard = () => { if (!hasPerm('finance')) { location.hash = '#/app'; return false; } return true; };
+  async function renderFinance() {
+    if (!finGuard()) return;
+    shell('Bait-ul-Maal', 'Ayanat · Muawneen · Raseed books', '<div class="spinner"></div>', '#/app');
+    try { FN.d = await api('finance'); } catch (e) { document.querySelector('.main').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    drawFinance();
+  }
+  async function finReload() { try { FN.d = await api('finance'); } catch (e) { toast(e.message); } drawFinance(); }
+  function drawFinance() {
+    const D = FN.d, main = document.querySelector('.main');
+    const tabs = `<div class="seg">${[['ayanat', 'Ayanat'], ['donors', 'Muawneen'], ['books', 'Raseed books']].map(([k, l]) => `<button class="${FN.tab === k ? 'on' : ''}" data-ft="${k}">${l}</button>`).join('')}</div>`;
+    main.innerHTML = tabs + '<div id="fbody"></div>';
+    main.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { FN.tab = b.dataset.ft; drawFinance(); });
+    ({ ayanat: drawAyanat, donors: drawDonors, books: drawBooks }[FN.tab])(document.getElementById('fbody'), D);
+  }
+  const fdate = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  const valid = a => a.status !== 'Mansookh';
+
+  function drawAyanat(box, D) {
+    const mk = D.month, yk = mk.slice(0, 4), A = D.ayanat;
+    const mon = A.filter(a => valid(a) && (a.date || '').slice(0, 7) === mk), yr = A.filter(a => valid(a) && (a.date || '').slice(0, 4) === yk);
+    const q = FN.aq.toLowerCase();
+    const list = A.filter(a => !q || [a.name, a.no, a.book, a.mad].join(' ').toLowerCase().includes(q));
+    box.innerHTML = `
+      <div class="kpis"><div class="kpi"><b>${rs(mon.reduce((t, a) => t + a.amount, 0))}</b><span>This month · ${mon.length} raseed</span></div>
+        <div class="kpi"><b>${rs(yr.reduce((t, a) => t + a.amount, 0))}</b><span>This year · ${yr.length} raseed</span></div></div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px">
+        <button class="btn btn-blue" data-newr="Physical">${I.plus} Book raseed</button>
+        <button class="btn btn-navy" data-newr="Digital">${I.plus} Digital raseed</button></div>
+      <div class="search" style="margin-bottom:10px">${I.search}<input class="input" id="aq" placeholder="Search name or raseed no." value="${esc(FN.aq)}"></div>
+      <div class="list">${list.map(ayCard).join('') || `<div class="empty">${I.wallet}<div>${A.length ? 'Nothing matches' : 'No raseed entered yet. Tap “Book raseed” to enter one from the raseed book, or “Digital raseed” to make one in the app.'}</div></div>`}</div>`;
+    box.querySelectorAll('[data-newr]').forEach(b => b.onclick = () => openAyanat(b.dataset.newr));
+    box.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => openRaseed(A.find(a => a.id === b.dataset.rv)));
+    box.querySelectorAll('[data-ae]').forEach(b => b.onclick = () => { const a = A.find(x => x.id === b.dataset.ae); openAyanat(a.kind, a); });
+    box.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => showPhotos(A.find(a => a.id === b.dataset.ph)));
+    const q2 = document.getElementById('aq'); q2.oninput = () => { FN.aq = q2.value; clearTimeout(q2._t); q2._t = setTimeout(() => { drawAyanat(box, D); const n = document.getElementById('aq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+  }
+  function ayCard(a) {
+    return `<div class="acard" style="${valid(a) ? '' : 'opacity:.6'}"><div class="row1"><div class="who"><b>${esc(a.name)}</b><span>Raseed ${esc(a.no)}${a.book ? ' · Book ' + esc(a.book) : ''} · ${esc(fdate(a.date))}</span></div><span class="status ${valid(a) ? 'st-good' : 'st-closed'}">${valid(a) ? rs(a.amount) : 'Cancelled'}</span></div>
+      <div class="meta"><span>${esc(a.mad || '')}</span><span>${a.kind === 'Digital' ? 'Digital raseed' : 'Raseed book'}</span><span>Received by <i>${esc(a.by)}</i></span>${valid(a) ? '' : `<span>Why: <i>${esc(a.note)}</i></span>`}</div>
+      <div class="actions"><button class="btn btn-wa" data-rv="${esc(a.id)}">${I.file} Raseed</button>${a.photos && a.photos.length ? `<button class="btn btn-call" data-ph="${esc(a.id)}">${I.media} Photo</button>` : ''}<button class="btn btn-sv" data-ae="${esc(a.id)}">Edit</button></div></div>`;
+  }
+  async function showPhotos(a) {
+    const s = sheet(`<h3>Raseed ${esc(a.no)} — photo</h3><div id="phx"><div class="spinner"></div></div>`);
+    const out = [];
+    for (const id of a.photos) { try { out.push((await api('finPhoto', { id })).data); } catch (e) { toast(e.message); } }
+    s.querySelector('#phx').innerHTML = out.map(u => `<img src="${u}" alt="" style="width:100%;border-radius:10px;margin-bottom:8px">`).join('') || 'Could not load';
+  }
+  function openAyanat(kind, a, donor) {
+    const D = FN.d, ed = !!a, phys = kind !== 'Digital';
+    let donorId = a ? a.donorId : donor ? donor.id : '', mad = a ? a.mad : donor && ['Khusoosi', 'Mahana', 'Umoomi'].includes(donor.type) ? donor.type : 'Umoomi', photos = [];
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const s = sheet(`<h3>${ed ? 'Edit raseed ' + esc(a.no) : phys ? 'Enter a raseed from the book' : 'Make a digital raseed'}</h3>
+      ${phys ? `<div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="field"><label>Book no.</label><input class="input" id="rb" list="rbl" value="${esc(a ? a.book : FN.lastBook || '')}" placeholder="optional"><datalist id="rbl">${D.books.map(b => `<option value="${esc(b.book)}">`).join('')}</datalist></div>
+        <div class="field"><label>Raseed no.</label><input class="input" id="rn" inputmode="numeric" value="${esc(a ? a.no : '')}" ${ed ? 'disabled' : ''} placeholder="023466"></div></div>` : (ed ? '' : '<div class="notice">The app gives the next digital raseed number by itself.</div>')}
+      <div class="field"><label>Jinab (who gave it)</label><input class="input" id="rj" value="${esc(a ? a.name : donor ? donor.name : '')}" placeholder="Search Muawneen or write a new name" autocomplete="off"><div id="rjs" class="plist"></div><div class="hint" id="rjl" style="text-align:left"></div></div>
+      <div class="field" id="rpf"><label>Phone (for a new person)</label><input class="input" id="rp" inputmode="tel" placeholder="03xx xxxxxxx"></div>
+      <div class="field"><label>Amount (Rs)</label><input class="input" id="ra" inputmode="numeric" value="${a ? a.amount : ''}"><div class="hint" id="raw" dir="rtl" style="text-align:right"></div></div>
+      <div class="field"><label>Mad (for)</label><div class="chips" id="rm" style="flex-wrap:wrap">${D.mads.map(m => `<button class="chip ${mad === m ? 'on' : ''}" data-md="${m}">${m}</button>`).join('')}</div><input class="input" id="rmo" placeholder="or write something else (e.g. Nuqta e Aghaz)" value="${esc(D.mads.includes(mad) ? '' : mad)}"></div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="field"><label>Date</label><input class="input" type="date" id="rd" value="${a && a.date ? a.date.slice(0, 10) : today}"></div>
+        <div class="field"><label>Maqam</label><input class="input" id="rq" value="${esc(a ? a.muqam : D.muqam)}"></div></div>
+      <div class="field"><label>Received by</label><input class="input" id="rby" value="${esc(a ? a.by : S.user.name || '')}"></div>
+      ${phys ? `<div class="field"><label>Photo of the raseed (both halves)</label><input class="input" type="file" id="rph" accept="image/*" multiple>${a && a.photos.length ? `<div class="hint" style="text-align:left">${a.photos.length} photo saved. New photos are added to it.</div>` : ''}</div>` : ''}
+      <div class="field"><label>Note</label><input class="input" id="rnt" value="${esc(a && valid(a) ? a.note : '')}"></div>
+      <button class="btn btn-blue btn-block" id="rsave">${ed ? 'Save' : phys ? 'Save raseed' : 'Make raseed'}</button>
+      ${ed ? `<button class="btn btn-block ${valid(a) ? 'btn-rm' : 'btn-sv'}" id="rcan" style="margin-top:8px">${valid(a) ? 'Cancel this raseed (Mansookh)' : 'Restore this raseed'}</button>` : ''}`);
+    const $ = id => s.querySelector('#' + id);
+    const showLink = () => { const d = D.donors.find(x => x.id === donorId); $('rjl').innerHTML = d ? `${I.check} Muawin: <b>${esc(d.name)}</b>${d.phone ? ' · ' + esc(d.phone) : ''} <button class="linkbtn" id="rjx">change</button>` : ($('rj').value.trim() ? 'New person — will be added to Muawneen' : ''); $('rpf').style.display = d ? 'none' : ''; const x = $('rjx'); if (x) x.onclick = () => { donorId = ''; showLink(); $('rj').focus(); }; };
+    $('rj').oninput = () => {
+      donorId = ''; const q = $('rj').value.trim().toLowerCase();
+      const m = q.length < 2 ? [] : D.donors.filter(d => (d.name + ' ' + d.phone).toLowerCase().includes(q)).slice(0, 6);
+      $('rjs').innerHTML = m.map(d => `<button class="prow" data-dn="${esc(d.id)}"><b>${esc(d.name)}</b><small>${esc(d.phone || '')} · ${esc(d.type)}</small></button>`).join('');
+      $('rjs').querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const d = D.donors.find(x => x.id === b.dataset.dn); donorId = d.id; $('rj').value = d.name; $('rjs').innerHTML = ''; if (['Khusoosi', 'Mahana', 'Umoomi'].includes(d.type)) { mad = d.type; s.querySelectorAll('[data-md]').forEach(c => c.classList.toggle('on', c.dataset.md === mad)); } if (d.type === 'Mahana' && d.monthly && !$('ra').value) { $('ra').value = d.monthly; words(); } showLink(); });
+      showLink();
+    };
+    const words = () => { const v = Number(String($('ra').value).replace(/\D/g, '')); $('raw').textContent = v ? urduWords(v) : ''; };
+    $('ra').oninput = words; words(); showLink();
+    s.querySelectorAll('[data-md]').forEach(b => b.onclick = () => { mad = b.dataset.md; $('rmo').value = ''; s.querySelectorAll('[data-md]').forEach(c => c.classList.toggle('on', c === b)); });
+    $('rmo').oninput = () => { if ($('rmo').value.trim()) s.querySelectorAll('[data-md]').forEach(c => c.classList.remove('on')); };
+    if ($('rph')) $('rph').onchange = async () => { photos = await Promise.all([...$('rph').files].map(async f => ({ name: f.name, mime: 'image/jpeg', data: await shrinkImage(f) }))); };
+    $('rsave').onclick = async () => {
+      const b = $('rsave'); b.disabled = true; b.textContent = 'Saving…';
+      const body = { id: a ? a.id : '', kind, book: $('rb') ? $('rb').value.trim() : '', no: $('rn') ? $('rn').value.trim() : '', name: $('rj').value.trim(), donorId, phone: $('rp').value,
+        amount: $('ra').value, mad: $('rmo').value.trim() || mad, date: $('rd').value, muqam: $('rq').value, by: $('rby').value, note: $('rnt').value, photos };
+      try {
+        const j = await api('saveAyanat', { raseed: body });
+        if (body.book) FN.lastBook = body.book;
+        s.remove(); toast(ed ? 'Saved' : 'Raseed ' + j.no + ' saved'); await finReload();
+        if (!ed && kind === 'Digital') openRaseed(FN.d.ayanat.find(x => x.id === j.id));
+      } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Save'; }
+    };
+    if ($('rcan')) $('rcan').onclick = async () => {
+      const cancel = valid(a), note = cancel ? window.prompt('Why is this raseed cancelled? (e.g. written wrong)') : a.note;
+      if (cancel && !note) return;
+      try { await api('ayanatStatus', { id: a.id, status: cancel ? 'Mansookh' : 'Valid', note }); s.remove(); toast(cancel ? 'Marked cancelled' : 'Restored'); finReload(); } catch (e) { toast(e.message); }
+    };
+  }
+
+  // the raseed picture — same design as the printed raseed book (both halves)
+  let RFONT = null, RLOGO = null;
+  function raseedAssets() {
+    if (!RFONT) {
+      RFONT = Promise.all([['nq400.woff2', '400'], ['nq700.woff2', '700']].map(([f, w]) => new FontFace('Noto Nastaliq Urdu', `url(${f})`, { weight: w }).load().then(ff => document.fonts.add(ff))).concat(document.fonts.load('600 26px Poppins'))).catch(() => { });
+      RLOGO = new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = 'jamiat.png'; });
+    }
+    return Promise.all([RFONT, RLOGO]);
+  }
+  async function raseedCanvas(a) {
+    const [, logo] = await raseedAssets();
+    const W = 900, H = 640, cv = document.createElement('canvas'); cv.width = W * 2 + 20; cv.height = H + 20;
+    const c = cv.getContext('2d'), NQ = '"Noto Nastaliq Urdu", serif', PINK = '#c63f86', LBL = '#b14d84', INK = '#1f3f94';
+    c.fillStyle = '#f3e9ee'; c.fillRect(0, 0, cv.width, cv.height);
+    const isUr = t => /[\u0600-\u06FF]/.test(t);
+    const txt = (t, x, y, font, color, align) => { c.font = font; c.fillStyle = color; c.textAlign = align || 'right'; c.direction = isUr(t) ? 'rtl' : 'ltr'; c.fillText(t, x, y); };
+    const val = (t, x, y, size, align) => txt(String(t || ''), x, y, isUr(t) ? `400 ${size}px ${NQ}` : `600 ${size - 4}px Poppins, sans-serif`, INK, align || 'center');
+    const dots = (x1, x2, y) => { c.save(); c.strokeStyle = '#8c8c9a'; c.setLineDash([3, 5]); c.lineWidth = 1.5; c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke(); c.restore(); };
+    const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+    const d = a.date ? new Date(a.date) : new Date(), dt = `${d.getDate()} ${UR_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    const half = ox => {
+      const g = c.createRadialGradient(ox + W / 2, 10 + H / 2, 200, ox + W / 2, 10 + H / 2, 620); g.addColorStop(0, '#fffdfe'); g.addColorStop(1, '#fbe6ef');
+      c.fillStyle = g; c.fillRect(ox, 10, W, H);
+      txt('رسید نمبر', ox + W - 40, 72, `400 22px ${NQ}`, LBL); dots(ox + 330, ox + W - 140, 74);
+      c.font = '700 40px "Courier New", monospace'; c.fillStyle = '#4b4b55'; c.textAlign = 'center'; c.direction = 'ltr'; c.fillText(String(a.no), ox + 560, 66);
+      txt('بیت المال', ox + 310, 96, `400 22px ${NQ}`, LBL);
+      c.fillStyle = '#9ed6f0'; c.fillRect(ox + 20, 240, W - 40, 40);
+      txt('پاکستان اسلامی چھاترو شنگھو', ox + 540, 271, `400 20px ${NQ}`, '#d0559b', 'center');
+      c.save(); c.font = `700 52px ${NQ}`; c.textAlign = 'center'; c.direction = 'rtl'; c.lineJoin = 'round';
+      c.strokeStyle = '#4e93d6'; c.lineWidth = 5; c.strokeText('اسلامی جمعیت طلبہ پاکستان', ox + 555, 196); c.fillStyle = '#ea74ad'; c.fillText('اسلامی جمعیت طلبہ پاکستان', ox + 555, 196); c.restore();
+      if (logo) { c.save(); c.globalAlpha = .92; c.drawImage(logo, ox + 48, 110, 165, 160); c.restore(); }
+      // fields
+      const R = ox + W - 40, L = ox + 345;
+      txt('جناب', R, 345, `400 24px ${NQ}`, LBL); dots(L + 70, R - 60, 352); txt('صاحب سے', L + 60, 345, `400 22px ${NQ}`, LBL); val(a.name, (L + 70 + R - 60) / 2, 340, 30);
+      txt('مبلغ', R, 425, `400 24px ${NQ}`, LBL); dots(L + 50, R - 60, 432); txt('روپے', L + 40, 425, `400 22px ${NQ}`, LBL); val(urduWords(a.amount), (L + 50 + R - 60) / 2, 420, 28);
+      txt('بمد', R, 505, `400 24px ${NQ}`, LBL); dots(L, R - 60, 512); val(MAD_UR[a.mad] || a.mad, (L + R - 60) / 2, 500, 30);
+      txt('بشکریہ وصول پائے', R - 10, 595, `400 22px ${NQ}`, LBL);
+      // left box
+      rr(ox + 40, 300, 280, 320, 22); c.fillStyle = 'rgba(244,200,222,.55)'; c.fill();
+      const bx = ox + 305;
+      txt('مورخہ', bx, 360, `400 20px ${NQ}`, LBL); dots(ox + 60, bx - 60, 366); val(dt, ox + 155, 356, 24);
+      txt('مقام', bx, 440, `400 20px ${NQ}`, LBL); dots(ox + 60, bx - 50, 446); val(a.muqam || '', ox + 160, 438, 30);
+      txt('روپے', bx, 520, `400 20px ${NQ}`, LBL); c.fillStyle = '#fff'; c.fillRect(ox + 70, 480, 175, 52); val(Number(a.amount).toLocaleString('en-US') + '/-', ox + 157, 517, 30);
+      txt('دستخط وصول کنندہ', bx, 568, `400 16px ${NQ}`, LBL); val(a.by || '', ox + 180, 604, 24);
+      if (a.kind === 'Digital') { c.font = '500 13px Poppins, sans-serif'; c.fillStyle = '#9a8f96'; c.textAlign = 'left'; c.direction = 'ltr'; c.fillText('Digital raseed · Jamiat UET app', ox + 22, H + 2); }
+      if (!valid(a)) { c.save(); c.translate(ox + W / 2, 10 + H / 2); c.rotate(-.35); c.font = '800 110px Poppins, sans-serif'; c.fillStyle = 'rgba(200,30,40,.28)'; c.textAlign = 'center'; c.fillText('CANCELLED', 0, 30); c.restore(); }
+    };
+    half(10); half(W + 10);
+    c.save(); c.strokeStyle = '#b9aab2'; c.setLineDash([2, 10]); c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(W + 10, 14); c.lineTo(W + 10, H + 6); c.stroke(); c.restore();
+    return cv;
+  }
+  function raseedMsg(a) { return `Assalam-o-Alaikum ${a.name} sahib,\nAap ki ayanat ${rs(a.amount)} (${a.mad}) wusool hui. Raseed no. ${a.no}, ${fdate(a.date)}.\nJazakAllah khair — Bait-ul-Maal, Islami Jamiat Talaba UET Lahore`; }
+  async function openRaseed(a) {
+    if (!a) return;
+    const s = sheet(`<h3>Raseed ${esc(a.no)}</h3><div id="rimg"><div class="spinner"></div></div>
+      <div class="actions" style="margin-top:10px"><button class="btn btn-wa" id="rshare">${I.wa} Send to ${esc(a.name.split(' ')[0])}</button><button class="btn btn-sv" id="rdl">${I.download} Download</button></div>`);
+    let blob;
+    try { const cv = await raseedCanvas(a); s.querySelector('#rimg').innerHTML = `<img src="${cv.toDataURL('image/png')}" alt="" style="width:100%;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.12)">`; blob = await new Promise(r => cv.toBlob(r, 'image/png')); }
+    catch (e) { s.querySelector('#rimg').textContent = 'Could not draw the raseed'; return; }
+    const fname = 'Raseed ' + a.no + '.png', file = new File([blob], fname, { type: 'image/png' }), donor = FN.d.donors.find(d => d.id === a.donorId) || {};
+    const dl = () => { const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = fname; document.body.appendChild(l); l.click(); setTimeout(() => l.remove(), 3000); };
+    s.querySelector('#rdl').onclick = dl;
+    s.querySelector('#rshare').onclick = () => {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { copyTxt(raseedMsg(a)); navigator.share({ files: [file], text: raseedMsg(a) }).catch(() => { }); }
+      else { dl(); window.open((donor.phone ? waLink(donor.phone) : 'https://wa.me/') + '?text=' + encodeURIComponent(raseedMsg(a)), '_blank', 'noopener'); toast('Raseed downloaded — attach it in the chat'); }
+    };
+  }
+
+  function drawDonors(box, D) {
+    const all = D.donors, q = FN.q.toLowerCase(), now = Date.now();
+    const cnt = t => all.filter(d => d.type === t).length;
+    const due = d => d.type === 'Mahana' && !d.paidThisMonth;
+    const kdue = d => d.type === 'Khusoosi' && (!d.last || now - new Date(d.last) > 180 * 864e5);
+    let list = all.filter(d => (FN.type === 'All' || (FN.type === 'Due' ? due(d) : d.type === FN.type)) && (!q || [d.name, d.phone, d.phones, d.notes].join(' ').toLowerCase().includes(q)));
+    if (FN.type === 'Khusoosi') list.sort((x, y) => (x.last || '').localeCompare(y.last || ''));
+    else list.sort((x, y) => (y.last || '').localeCompare(x.last || '') || x.name.localeCompare(y.name));
+    const types = ['All', ...D.types];
+    box.innerHTML = `
+      <div class="toolbar"><div class="search">${I.search}<input class="input" id="dq" placeholder="Search name or number" value="${esc(FN.q)}"></div><button class="btn btn-blue" id="addD">${I.plus} Add</button></div>
+      <div class="chips" style="flex-wrap:wrap">${types.map(t => `<button class="chip ${FN.type === t ? 'on' : ''}" data-dt="${t}">${t === 'Not set' ? 'Not decided' : t}<span class="n">${t === 'All' ? all.length : cnt(t)}</span></button>`).join('')}
+        <button class="chip ${FN.type === 'Due' ? 'on' : ''}" data-dt="Due">Mahana — not paid this month<span class="n">${all.filter(due).length}</span></button></div>
+      ${FN.type === 'Mahana' || FN.type === 'Due' ? `<button class="btn btn-wa btn-block" id="remind" style="margin:0 0 10px">${I.wa} Send this month's reminder (${all.filter(d => due(d) && d.phone).length})</button>` : ''}
+      ${FN.type === 'Khusoosi' ? `<div class="notice">Oldest first. Marked <b>due</b> if nothing came in the last 6 months.</div>` : ''}
+      ${list.some(d => d.phone) ? `<button class="btn btn-sv btn-block" id="svD" style="margin:0 0 12px">${I.plus} Save all ${list.filter(d => d.phone).length} shown to phone contacts</button>` : ''}
+      <div class="list">${list.map(d => donorCard(d, due(d), kdue(d))).join('') || `<div class="empty">${I.users}<div>No one here</div></div>`}</div>`;
+    box.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => { FN.type = b.dataset.dt; drawDonors(box, D); });
+    document.getElementById('addD').onclick = () => openDonor(null);
+    box.querySelectorAll('[data-de]').forEach(b => b.onclick = () => openDonor(all.find(d => d.id === b.dataset.de)));
+    box.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => openAyanat('Physical', null, all.find(d => d.id === b.dataset.dr)));
+    box.querySelectorAll('[data-ty]').forEach(sl => sl.onchange = async () => { const d = all.find(x => x.id === sl.dataset.ty); d.type = sl.value; try { await api('saveDonor', { donor: d }); toast(d.name + ' → ' + (d.type === 'Not set' ? 'Not decided' : d.type)); drawDonors(box, D); } catch (e) { toast(e.message); } });
+    const sv = document.getElementById('svD'); if (sv) sv.onclick = () => saveAll(list.map(d => ({ name: d.name + ' Muawin', phone: d.phone })), 'UET J Muawneen' + (FN.type !== 'All' ? ' ' + FN.type : ''));
+    const rm = document.getElementById('remind'); if (rm) rm.onclick = () => openReminder(all.filter(d => due(d) && d.phone));
+    const dq = document.getElementById('dq'); dq.oninput = () => { FN.q = dq.value; clearTimeout(dq._t); dq._t = setTimeout(() => { drawDonors(box, D); const n = document.getElementById('dq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+  }
+  function donorCard(d, due, kdue) {
+    return `<div class="acard"><div class="row1"><div class="who"><b>${esc(d.name)}</b><span>${esc(d.phone || 'No number')}${d.phones ? ' · ' + esc(d.phones) : ''}</span></div>
+      <select class="input" data-ty="${esc(d.id)}" style="width:auto;padding:6px 8px;font-size:13px">${FN.d.types.map(t => `<option value="${t}" ${d.type === t ? 'selected' : ''}>${t === 'Not set' ? 'Not decided' : t}</option>`).join('')}</select></div>
+      <div class="meta"><span>Last: <i>${d.last ? rs(d.lastAmount) + ', ' + (since(d.last) === 'today' ? 'today' : esc(since(d.last)) + ' ago') : 'no raseed yet'}</i></span>${d.year ? `<span>This year: <i>${rs(d.year)}</i></span>` : ''}${d.type === 'Mahana' ? `<span>${d.paidThisMonth ? '<i>Paid this month</i>' : '<i class="redtxt">Not paid this month</i>'}</span>` : ''}${kdue ? '<span><i class="redtxt">Due for khusoosi</i></span>' : ''}${d.monthly ? `<span>Monthly: <i>${rs(d.monthly)}</i></span>` : ''}${d.reminded ? `<span>Reminded ${esc(since(d.reminded))} ago</span>` : ''}</div>
+      ${d.notes ? `<div class="inote">${esc(d.notes)}</div>` : ''}
+      <div class="actions">${d.phone ? `<a class="btn btn-wa" href="${waLink(d.phone)}" target="_blank" rel="noopener">${I.wa} WhatsApp</a><a class="btn btn-call" href="tel:${esc(d.phone)}">${I.phone} Call</a>${svBtn({ name: d.name + ' Muawin', phone: d.phone })}` : ''}<button class="btn btn-sv" data-dr="${esc(d.id)}">${I.plus} Raseed</button><button class="btn btn-sv" data-de="${esc(d.id)}">Edit</button></div></div>`;
+  }
+  function openDonor(d) {
+    const s = sheet(`<h3>${d ? 'Edit muawin' : 'Add a muawin'}</h3>
+      <div class="field"><label>Name</label><input class="input" id="dn" value="${esc(d ? d.name : '')}"></div>
+      <div class="field"><label>Phone (WhatsApp)</label><input class="input" id="dp" inputmode="tel" value="${esc(d ? d.phone : '')}"></div>
+      <div class="field"><label>Other numbers</label><input class="input" id="dps" value="${esc(d ? d.phones : '')}"></div>
+      <div class="field"><label>Type</label>${sel('dty', FN.d.types.map(t => [t, t === 'Not set' ? 'Not decided' : t]), d ? d.type : 'Not set')}</div>
+      <div class="field"><label>Monthly amount (if Mahana)</label><input class="input" id="dm" inputmode="numeric" value="${d && d.monthly ? d.monthly : ''}"></div>
+      <div class="field"><label>Notes</label><input class="input" id="dno" value="${esc(d ? d.notes : '')}" placeholder="e.g. batch, who knows him"></div>
+      <button class="btn btn-blue btn-block" id="dsv">Save</button>${d ? `<button class="btn btn-rm btn-block" id="ddl" style="margin-top:8px">${I.trash} Remove from list</button>` : ''}`);
+    s.querySelector('#dsv').onclick = async () => {
+      const body = { id: d ? d.id : '', name: s.querySelector('#dn').value, phone: s.querySelector('#dp').value, phones: s.querySelector('#dps').value, type: s.querySelector('#dty').value, monthly: s.querySelector('#dm').value, notes: s.querySelector('#dno').value };
+      try { await api('saveDonor', { donor: body }); s.remove(); toast('Saved'); finReload(); } catch (e) { toast(e.message); }
+    };
+    const dl = s.querySelector('#ddl'); if (dl) dl.onclick = async () => { if (!window.confirm('Remove ' + d.name + ' from the list?')) return; try { await api('deleteDonor', { id: d.id }); s.remove(); toast('Removed'); finReload(); } catch (e) { toast(e.message); } };
+  }
+  function openReminder(list) {
+    const mon = new Date().toLocaleString('en-US', { month: 'long' });
+    let i = 0, tpl = FN.d.reminder;
+    const fill = d => tpl.replace(/\{naam\}/g, d.name).replace(/\{mahina\}/g, mon).replace(/\{raqam\}/g, d.monthly ? rs(d.monthly) : '');
+    const s = sheet(`<h3>Monthly reminder — ${esc(mon)}</h3>
+      <div class="field"><label>Message (you can change it every month)</label><textarea class="input capta" id="rtp" rows="5">${esc(tpl)}</textarea>
+      <div class="hint" style="text-align:left">{naam} = name · {mahina} = month · {raqam} = monthly amount</div></div>
+      <button class="btn btn-sv btn-block" id="rts">Save this message</button>
+      <div id="rstep" style="margin-top:14px"></div>`);
+    const step = () => {
+      const box = s.querySelector('#rstep');
+      if (i >= list.length) { box.innerHTML = `<div class="notice">${I.check} Done — ${list.length} reminders.</div>`; return; }
+      const d = list[i];
+      box.innerHTML = `<div class="acard"><div class="who"><b>${i + 1} of ${list.length}: ${esc(d.name)}</b><span>${esc(d.phone)}</span></div>
+        <div class="inote" style="white-space:pre-wrap">${esc(fill(d))}</div>
+        <div class="actions"><button class="btn btn-wa" id="rgo">${I.wa} Send on WhatsApp</button><button class="btn btn-sv" id="rskip">Skip</button></div></div>`;
+      box.querySelector('#rgo').onclick = () => { window.open(waLink(d.phone) + '?text=' + encodeURIComponent(fill(d)), '_blank', 'noopener'); api('markReminded', { ids: [d.id] }).catch(() => { }); d.reminded = new Date().toISOString(); i++; step(); };
+      box.querySelector('#rskip').onclick = () => { i++; step(); };
+    };
+    s.querySelector('#rtp').oninput = () => { tpl = s.querySelector('#rtp').value; step(); };
+    s.querySelector('#rts').onclick = async () => { try { await api('saveFinConfig', { reminder: tpl }); FN.d.reminder = tpl; toast('Message saved'); } catch (e) { toast(e.message); } };
+    step();
+  }
+
+  function drawBooks(box, D) {
+    const pad = n => String(n).padStart(6, '0');
+    const known = D.books.map(b => b.book), unreg = [...new Set(D.ayanat.filter(a => a.book && !known.includes(a.book)).map(a => a.book))];
+    box.innerHTML = `<button class="btn btn-blue btn-block" id="addB" style="margin-bottom:12px">${I.plus} Add a raseed book</button>
+      ${unreg.length ? `<div class="notice">Raseeds were entered from book ${unreg.map(esc).join(', ')} — add ${unreg.length > 1 ? 'these books' : 'this book'} here so the app can check missing numbers.</div>` : ''}
+      <div class="list">${D.books.map(b => `<div class="acard"><div class="row1"><div class="who"><b>Book ${esc(b.book)}</b><span>${b.from ? pad(b.from) + ' – ' + pad(b.to) : 'Numbers not written'}${b.issuedTo ? ' · with ' + esc(b.issuedTo) : ''}</span></div><span class="status ${b.status === 'Open' ? 'st-contacted' : 'st-closed'}">${esc(b.status)}</span></div>
+        ${b.from ? `<div class="bp"><span>Used ${b.used} of ${b.to - b.from + 1}</span><div class="progress"><i style="width:${pct(b.used, b.to - b.from + 1)}%"></i></div></div>` : ''}
+        ${b.gaps.length ? `<div class="errline">Not entered: ${b.gaps.slice(0, 12).map(pad).join(', ')}${b.gaps.length > 12 ? ' and ' + (b.gaps.length - 12) + ' more' : ''}</div>` : ''}
+        ${b.notes ? `<div class="inote">${esc(b.notes)}</div>` : ''}
+        <div class="actions"><button class="btn btn-sv" data-be="${esc(b.book)}">Edit</button></div></div>`).join('') || `<div class="empty">${I.book}<div>No raseed books added yet</div></div>`}</div>`;
+    document.getElementById('addB').onclick = () => openBook(null);
+    box.querySelectorAll('[data-be]').forEach(b => b.onclick = () => openBook(D.books.find(x => x.book === b.dataset.be)));
+  }
+  function openBook(b) {
+    const s = sheet(`<h3>${b ? 'Edit book ' + esc(b.book) : 'Add a raseed book'}</h3>
+      <div class="field"><label>Book no.</label><input class="input" id="bn" value="${esc(b ? b.book : '')}"></div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="field"><label>First raseed no.</label><input class="input" id="bf" inputmode="numeric" value="${b && b.from ? b.from : ''}" placeholder="023451"></div>
+      <div class="field"><label>Last raseed no.</label><input class="input" id="bt" inputmode="numeric" value="${b && b.to ? b.to : ''}" placeholder="023500"></div></div>
+      <div class="field"><label>Who has it</label><input class="input" id="bi" value="${esc(b ? b.issuedTo : '')}" placeholder="e.g. Nazim Main Block"></div>
+      <div class="field"><label>Status</label>${sel('bs', ['Open', 'Closed'], b ? b.status : 'Open')}</div>
+      <div class="field"><label>Notes</label><input class="input" id="bno" value="${esc(b ? b.notes : '')}"></div>
+      <button class="btn btn-blue btn-block" id="bsv">Save</button>`);
+    s.querySelector('#bsv').onclick = async () => {
+      const body = { old: b ? b.book : '', book: s.querySelector('#bn').value, from: s.querySelector('#bf').value.replace(/\D/g, ''), to: s.querySelector('#bt').value.replace(/\D/g, ''), issuedTo: s.querySelector('#bi').value, status: s.querySelector('#bs').value, notes: s.querySelector('#bno').value };
+      try { await api('saveBook', { book: body }); s.remove(); toast('Saved'); finReload(); } catch (e) { toast(e.message); }
+    };
+  }
+
   // ---------- contact list (event people by zone) ----------
   const fixPh = p => { let d = String(p.phone || '').replace(/\D/g, ''); if (d.length === 10 && d[0] === '3') d = '0' + d; if (d.length === 12 && d.indexOf('92') === 0) d = '0' + d.slice(2); if (d) p.phone = d; return p; };
   const CL = { q: '', only: 'all', zone: 'all', event: 'all', open: {} };
