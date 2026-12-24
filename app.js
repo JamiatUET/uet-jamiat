@@ -998,7 +998,7 @@
   }
 
   // ---------- tanzeem ----------
-  const TZ = { members: [], nisaab: [], level: 'all', status: 'Active', zone: 'all', q: '', flag: '' };
+  const TZ = { members: [], nisaab: [], level: 'all', status: 'all', zone: 'all', q: '', flag: '' };
   async function renderTanzeem() {
     if (!hasPerm('tanzeem')) { location.hash = '#/app'; return; }
     shell('Tanzeem', isAdmin() ? 'All zones' : S.user.zone, '<div class="spinner"></div>', '#/app');
@@ -1014,7 +1014,8 @@
   }
   const stale = m => m.status === 'Active' && (!m.lastContact || Date.now() - new Date(m.lastContact).getTime() > 30 * 86400000);
   const TZF = { dept: '', noreg: false, nophone: false };
-  const tzCount = () => (TZ.status !== 'Active' ? 1 : 0) + (TZ.zone !== 'all' ? 1 : 0) + (TZF.dept ? 1 : 0) + (TZF.noreg ? 1 : 0) + (TZF.nophone ? 1 : 0);
+  const tzCount = () => (TZ.zone !== 'all' ? 1 : 0) + (TZF.dept ? 1 : 0) + (TZF.noreg ? 1 : 0) + (TZF.nophone ? 1 : 0);
+  const tzMatchNoStatus = m => { const st = TZ.status; TZ.status = 'all'; const r = tzMatch(m, false); TZ.status = st; return r; };
   function tzMatch(m, ignoreLevel) {
     if (TZ.status !== 'all' && m.status !== TZ.status) return false;
     if (!ignoreLevel && TZ.level !== 'all' && m.level !== TZ.level) return false;
@@ -1031,7 +1032,6 @@
     const list = base.filter(m => TZ.level === 'all' || m.level === TZ.level)
       .sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level) || a.name.localeCompare(b.name));
     const act = [];
-    if (TZ.status !== 'Active') act.push(['status', TZ.status === 'all' ? 'Any status' : TZ.status]);
     if (TZ.zone !== 'all') act.push(['zone', TZ.zone]); if (TZF.dept) act.push(['dept', TZF.dept]);
     if (TZF.noreg) act.push(['noreg', 'Reg. no. missing']); if (TZF.nophone) act.push(['nophone', 'No phone']);
     const main = document.querySelector('.main');
@@ -1040,11 +1040,13 @@
         <button class="btn btn-sv sbtn" id="tflt" aria-label="Filters" style="position:relative">${I.filter || I.search}${tzCount() ? `<span class="fbadge">${tzCount()}</span>` : ''}</button>
         <button class="btn btn-sv sbtn" id="svallT" aria-label="Save these to phone contacts">${I.uplus}</button></div>
       <div class="lvseg">${['all', ...LEVELS.slice().reverse()].map(l => `<button class="${TZ.level === l ? 'on' : ''} ${l === 'all' ? '' : LEVEL_CLASS[l]}" data-lv="${l}"><b>${l === 'all' ? base.length : base.filter(m => m.level === l).length}</b><span>${l === 'all' ? 'All' : LV_SHORT[l]}</span></button>`).join('')}</div>
+      <div class="chips">${[['all', 'All'], ['Active', 'Active'], ['Inactive', 'Inactive']].map(([k, l]) => `<button class="chip ${TZ.status === k ? 'on' : ''}" data-tst="${k}">${l}<span class="n">${all.filter(m => tzMatchNoStatus(m) && (k === 'all' || m.status === k)).length}</span></button>`).join('')}</div>
       ${act.length ? `<div class="chips">${act.map(([k, l]) => `<button class="chip on" data-rmf="${k}">${esc(l)} ✕</button>`).join('')}</div>` : ''}
       <div class="mhead"><span>${list.length} ${list.length === 1 ? 'person' : 'people'}</span>${isAdmin() ? `<button class="linkbtn" id="nis" style="font-size:12px">${I.book} Nisaab</button>` : `<span>${list.filter(m => m.phone).length} with number</span>`}</div>
       <div class="mlist">${list.length ? list.map(memberCard).join('') : `<div class="empty">${I.users}<div>${all.length ? 'No one matches this filter' : 'No members added yet. Tap + to add.'}</div></div>`}</div>`;
     main.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { TZ.level = b.dataset.lv; drawTanzeem(); });
-    main.querySelectorAll('[data-rmf]').forEach(b => b.onclick = () => { const k = b.dataset.rmf; if (k === 'status') TZ.status = 'Active'; else if (k === 'zone') TZ.zone = 'all'; else TZF[k] = k === 'dept' ? '' : false; drawTanzeem(); });
+    main.querySelectorAll('[data-tst]').forEach(b => b.onclick = () => { TZ.status = b.dataset.tst; drawTanzeem(); });
+    main.querySelectorAll('[data-rmf]').forEach(b => b.onclick = () => { const k = b.dataset.rmf; if (k === 'zone') TZ.zone = 'all'; else TZF[k] = k === 'dept' ? '' : false; drawTanzeem(); });
     main.querySelectorAll('[data-mem]').forEach(b => b.onclick = e => { if (e.target.closest('a,button')) return; openMember(TZ.members.find(m => m.id === b.dataset.mem)); });
     main.querySelectorAll('[data-addph]').forEach(b => b.onclick = e => { e.stopPropagation(); openMember(TZ.members.find(m => m.id === b.dataset.addph)); setTimeout(() => { const i = document.getElementById('mp'); if (i) i.focus(); }, 200); });
     document.getElementById('tflt').onclick = openTzFilters;
@@ -1057,19 +1059,16 @@
   }
   function openTzFilters() {
     const all = TZ.members, uniq = a => [...new Set(a.filter(Boolean))].sort();
-    const zones = uniq(all.map(m => m.zone)), depts = uniq(all.flatMap(m => [m.dept, m.hostel]));
+    const zones = realZones(), depts = uniq(all.flatMap(m => [m.dept, m.hostel]));
     const T = { status: TZ.status, zone: TZ.zone, dept: TZF.dept, noreg: TZF.noreg, nophone: TZF.nophone };
-    const sts = ['Active', 'Partially Active', 'Inactive', 'Graduated', 'Left', 'all'];
     const s = sheet(`<h3>Filters</h3><div class="subt">Use as many as you like together.</div>
-      <label class="lbl2">Status</label><div class="chips" style="flex-wrap:wrap">${sts.map(x => `<button class="chip ${T.status === x ? 'on' : ''}" data-fst="${x}">${x === 'all' ? 'Any status' : x}</button>`).join('')}</div>
-      ${isAdmin() && zones.length > 1 ? `<div class="field"><label>Zone</label><select class="input" id="fz"><option value="all">All zones</option>${zones.map(z => `<option ${T.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>` : ''}
+      ${isAdmin() ? `<div class="field"><label>Zone</label><select class="input" id="fz"><option value="all">All zones</option>${zones.map(z => `<option ${T.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label>Department / hostel</label><select class="input" id="fd"><option value="">Any</option>${depts.map(d => `<option ${T.dept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
       <label class="lbl2">Missing details</label><div class="chips" style="flex-wrap:wrap"><button class="chip ${T.noreg ? 'on' : ''}" data-fx="noreg">Reg. no. missing<span class="n">${all.filter(m => !m.reg).length}</span></button><button class="chip ${T.nophone ? 'on' : ''}" data-fx="nophone">No phone<span class="n">${all.filter(m => !m.phone).length}</span></button></div>
       <div class="ibar"><button class="btn btn-sv" id="fclr">Clear all</button><button class="btn btn-blue" id="fok">Show</button></div>`);
-    s.querySelectorAll('[data-fst]').forEach(b => b.onclick = () => { T.status = b.dataset.fst; s.querySelectorAll('[data-fst]').forEach(x => x.classList.toggle('on', x === b)); });
     s.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { T[b.dataset.fx] = !T[b.dataset.fx]; b.classList.toggle('on'); });
-    s.querySelector('#fclr').onclick = () => { TZ.status = 'Active'; TZ.zone = 'all'; Object.assign(TZF, { dept: '', noreg: false, nophone: false }); s.remove(); drawTanzeem(); };
-    s.querySelector('#fok').onclick = () => { const z = s.querySelector('#fz'); TZ.status = T.status; TZ.zone = z ? z.value : 'all'; Object.assign(TZF, { dept: s.querySelector('#fd').value, noreg: T.noreg, nophone: T.nophone }); s.remove(); drawTanzeem(); };
+    s.querySelector('#fclr').onclick = () => { TZ.zone = 'all'; Object.assign(TZF, { dept: '', noreg: false, nophone: false }); s.remove(); drawTanzeem(); };
+    s.querySelector('#fok').onclick = () => { const z = s.querySelector('#fz'); TZ.zone = z ? z.value : 'all'; Object.assign(TZF, { dept: s.querySelector('#fd').value, noreg: T.noreg, nophone: T.nophone }); s.remove(); drawTanzeem(); };
   }
   function memberCard(m) {
     const showSince = (m.level === 'Karkun' || m.level === 'Rafiq') && m.since;
@@ -1114,7 +1113,7 @@
       <div class="field"><label>Designation / responsibilities</label><input class="input" id="mresp" value="${esc(m.resp)}" placeholder="Use “Assign responsibility” below"></div>
       ${!isNew && (isAdmin() || S.user.role === 'zone') ? `<div class="actions" style="margin:-4px 0 14px"><button class="btn btn-mv" id="masg">${I.star} Assign responsibility</button>${isAdmin() ? `<button class="btn btn-mv h" id="mtrf">${I.send} Transfer block</button>` : ''}</div>` : ''}
       ${!isNew && isAdmin() ? (m.account ? `<a class="linkbtn" href="#/app/accounts" style="margin:-6px 0 14px;display:inline-flex">${I.key} Has app access: @${esc(m.account)}</a>` : `<button class="linkbtn" id="macc" style="margin:-6px 0 14px">${I.key} Give app access</button>`) : ''}
-      <div class="field"><label>Status</label>${sel('mst', (S.meta && S.meta.memberStatuses) || ['Active', 'Inactive', 'Graduated', 'Left'], m.status)}</div>
+      ${isAdmin() ? `<div class="field"><label>Status</label>${sel('mst', ['Active', 'Inactive'], m.status)}</div>` : `<input type="hidden" id="mst" value="${esc(m.status || 'Active')}">`}
       <div id="bookBox"></div>
       <div class="two"><div class="field"><label>Next step</label><input class="input" id="mns" value="${esc(m.nextStep)}" placeholder="e.g. Meet Nazim Ilaqa"></div>
         <div class="field"><label>By date</label><input class="input" type="date" id="mnd" value="${esc(isoDay(m.nextDate))}"></div></div>
