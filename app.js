@@ -579,15 +579,25 @@
     s.onclick = e => { if (e.target === s) s.remove(); };
     document.body.appendChild(s); return s;
   }
+  // Google Form ka jawab mobile pe saaf: chhote label, chhoti cheezein 2 column, kai jawab chips
+  const FQ = [[/full\s*name|^name$/i, 'Name', 1], [/whats\s*app|phone|mobile|contact/i, 'WhatsApp', 2], [/registration|reg\.?\s*no|roll/i, 'Reg. no.', 3], [/campus/i, 'Campus', 4], [/residen|hostel/i, 'Residency', 5], [/home\s*town|city/i, 'Hometown', 6], [/gender/i, 'Gender', 7], [/e-?mail/i, 'Email', 8], [/instagram|follow/i, 'Instagram follow', 9],
+    [/aap kya chahte|maqsad/i, 'Kya chahte hain', 20], [/contribute/i, 'Contribute kaise', 21], [/sawal|confusion|question/i, 'Sawal / confusion', 22]];
+  function formView(fd) {
+    const rows = Object.keys(fd || {}).map(k => { const v = String(fd[k] == null ? '' : fd[k]).trim(); if (!v) return null; const m = FQ.find(q => q[0].test(k)); return { label: m ? m[1] : k, order: m ? m[2] : 50, v }; }).filter(Boolean).sort((a, b) => a.order - b.order);
+    if (!rows.length) return '';
+    const short = rows.filter(r => r.order < 20 && r.v.length <= 32), long = rows.filter(r => !short.includes(r));
+    const val = r => r.v.includes(',') && r.order === 21 ? `<div class="fchips">${r.v.split(/\s*,\s*/).filter(Boolean).map(x => `<i>${esc(x)}</i>`).join('')}</div>` : `<b>${esc(r.v)}</b>`;
+    return `<div class="fgrid">${short.map(r => `<div class="fr"><span>${esc(r.label)}</span><b>${esc(r.v)}</b></div>`).join('')}</div>${long.map(r => `<div class="fr wide"><span>${esc(r.label)}</span>${val(r)}</div>`).join('')}`;
+  }
   function openUpdate(id) {
     const a = S.items.find(x => x.id === id); if (!a) return;
     let chosen = a.status;
     const fd = a.formData || {};
-    const extra = Object.keys(fd).filter(k => String(fd[k] == null ? '' : fd[k]).trim()).map(k => `<div class="fr"><span>${esc(k)}</span><b>${esc(fd[k])}</b></div>`).join('');
+    const extra = formView(fd);
     const s = sheet(`
       <h3>${esc(a.name || 'Applicant')}</h3>
       <div class="subt">${esc(a.dept || a.code || '')} · ${esc(a.reg || '')} · ${esc(a.phone || '')}</div>
-      ${extra ? `<details class="fresp"><summary>${I.file} View full form response</summary><div class="frlist">${extra}</div></details>` : ''}
+      ${extra ? `<details class="fresp" open><summary>${I.file} Form response <small>tap to hide</small></summary>${extra}</details>` : ''}
       <div class="fixbox"><div class="fixh">Details <small>— fix if entered wrong in the form</small></div>
         <div class="field"><label>Name</label><input class="input" id="uname" value="${esc(a.name || '')}"></div>
         <div class="two"><div class="field"><label>Phone</label><input class="input" id="uph" inputmode="tel" value="${esc(a.phone || '')}" placeholder="03xx xxxxxxx"></div>

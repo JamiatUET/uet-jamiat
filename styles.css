@@ -629,3 +629,15 @@ html,body{line-height:1.45}
 .pmb .pno{background:#fff;color:var(--red);border:1px solid #f1c7c7}
 .hint.dup{text-align:left;color:#9a6400;margin:6px 0 0;font-size:12px}
 .who .regs{font-size:12.5px;letter-spacing:.02em}
+/* form response v31 */
+.fresp{padding:0 12px 10px}
+.fresp summary{padding:11px 2px}
+.fresp summary small{margin-left:auto;font-weight:500;color:var(--muted);font-size:11.5px}
+.fresp:not([open]) summary small{display:none}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fgrid .fr,.fresp .fr.wide{background:#fff;border:0;border-radius:10px;padding:8px 10px}
+.fresp .fr.wide{margin-top:8px}
+.fresp .fr span{font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:700}
+.fresp .fr b{font-size:13.5px}
+.fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.fchips i{font-style:normal;font-size:12.5px;font-weight:600;background:#e7f2fd;color:#0b63a8;padding:4px 9px;border-radius:999px}
