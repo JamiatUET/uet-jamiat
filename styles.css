@@ -569,3 +569,5 @@ html,body{line-height:1.45}
 .mapgrid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:13px}
 .mapgrid .input{padding:8px 10px;font-size:13px}
 .greent{color:var(--green)}
+.fbadge{position:absolute;top:-4px;right:-4px;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:999px;min-width:17px;height:17px;display:grid;place-items:center;padding:0 4px}
+.rl-RUKAN{background:#e5f3ea;color:#11743d}.rl-UWR{background:#fff1d6;color:#9a6400}.rl-RFQ{background:var(--blue-soft);color:#0b63a8}.rl-NAZIM{background:#efe7fb;color:#6a3fb5}

@@ -39,6 +39,7 @@
     back: sv('<path d="m15 18-6-6 6-6"/>'),
     refresh: sv('<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/>'),
     search: sv('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+    filter: sv('<path d="M3 5h18M6 12h12M10 19h4"/>'),
     key: sv('<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>'),
     bell: sv('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>'),
     menu: sv('<path d="M4 6h16M4 12h16M4 18h16"/>'),
@@ -193,7 +194,7 @@
     if (r.startsWith('/app')) {
       if (!S.token) { location.hash = '#/login'; return; }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, finance: renderFinance, expense: renderExpense, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
+      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, finance: renderFinance, alumni: renderAlumni, expense: renderExpense, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -453,6 +454,7 @@
         ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} total</small></div></a>` : ''}
         ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Arkan · Umeedwaran · Rufaqa · Karkunan</small></div></a>` : ''}
         ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants, contact & Tanzeem</small></div></a>` : ''}
+        ${hasPerm('finance') || isAdmin() ? `<a class="tile" href="#/app/alumni"><div class="ic" style="background:#eef0fb;color:#4a55a2">${I.users}</div><div><b>Alumni</b><small>Sabiqeen — filters, contact, ayanat</small></div></a>` : ''}
         ${hasPerm('finance') ? `<a class="tile" href="#/app/finance"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.wallet}</div><div><b>Finance</b><small>Ayanat, expenses, events</small></div></a>` : ''}
         <a class="tile" href="#/app/expense"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.plus}</div><div><b>Add Expense</b><small>Spent for Jamiat? Add the bill</small></div></a>
         ${isAdmin() ? `
@@ -1746,7 +1748,7 @@
     try { FN.d = await api('finance'); } catch (e) { document.querySelector('.main').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     drawFinance();
   }
-  async function finReload() { try { FN.d = await api('finance'); } catch (e) { toast(e.message); } drawFinance(); }
+  async function finReload() { try { FN.d = await api('finance'); } catch (e) { toast(e.message); } if (route().indexOf('/app/alumni') === 0) drawDonors(document.getElementById('fbody'), FN.d); else drawFinance(); }
   function drawFinance() {
     const D = FN.d, main = document.querySelector('.main');
     const tabs = `<div class="seg seg5">${[['ayanat', 'Ayanat'], ['expenses', 'Expenses'], ['donors', 'Donors'], ['events', 'Events'], ['books', 'Books']].map(([k, l]) => `<button class="${FN.tab === k ? 'on' : ''}" data-ft="${k}">${l}</button>`).join('')}</div>`;
@@ -1930,63 +1932,141 @@
 
   const tLabel = t => t === 'Not set' ? 'Not decided' : t;
   const tCls = t => 'tp-' + String(t).split(' ')[0];
-  function drawDonors(box, D) {
-    const all = D.donors, q = FN.q.toLowerCase(), now = Date.now();
-    const due = d => d.type === 'Mahana' && !d.paidThisMonth;
-    const kdue = d => d.type === 'Khusoosi' && (!d.last || now - new Date(d.last) > 180 * 864e5);
-    let list = all.filter(d => (FN.type === 'All' || (FN.type === 'Due' ? due(d) : d.type === FN.type)) && (!q || [d.name, d.phone, d.phones, d.notes].join(' ').toLowerCase().includes(q)));
-    if (FN.type === 'Khusoosi') list.sort((x, y) => (x.last || '').localeCompare(y.last || ''));
-    else list.sort((x, y) => (y.last || '').localeCompare(x.last || '') || x.name.localeCompare(y.name));
-    const chips = [['All', all.length], ...D.types.map(t => [t, all.filter(d => d.type === t).length]), ['Due', all.filter(due).length]];
-    const dueN = all.filter(d => due(d) && d.phone).length;
-    box.innerHTML = `
-      <div class="toolbar"><div class="search">${I.search}<input class="input" id="dq" placeholder="Search name or number" value="${esc(FN.q)}"></div>
-        <button class="btn btn-sv sbtn" id="svD" aria-label="Save these to phone contacts" title="Save to phone contacts">${I.uplus}</button></div>
-      <div class="chips">${chips.map(([t, n]) => `<button class="chip ${FN.type === t ? 'on' : ''}" data-dt="${t}">${t === 'Due' ? 'Mahana due' : tLabel(t)}<span class="n">${n}</span></button>`).join('')}</div>
-      ${(FN.type === 'Mahana' || FN.type === 'Due') && dueN ? `<button class="banner" id="remind">${I.wa}<span>Send this month's reminder to ${dueN} ${dueN === 1 ? 'person' : 'people'}</span>${I.send}</button>` : ''}
-      ${FN.type === 'Khusoosi' ? `<div class="hint" style="text-align:left;margin:0 4px 8px">Oldest first · red = nothing in 6 months</div>` : ''}
-      <div class="rows">${list.map(d => donorRow(d, due(d), kdue(d))).join('') || `<div class="empty">${I.users}<div>No one here</div></div>`}</div>`;
-    box.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => { FN.type = b.dataset.dt; drawDonors(box, D); });
-    box.querySelectorAll('[data-dn]').forEach(b => b.onclick = e => { if (e.target.closest('a')) return; openDonorCard(all.find(d => d.id === b.dataset.dn)); });
-    document.getElementById('svD').onclick = () => saveAll(list.map(d => ({ name: d.name + ' Muawin', phone: d.phone })), 'UET J Muawneen' + (FN.type !== 'All' ? ' ' + FN.type : ''));
-    const rm = document.getElementById('remind'); if (rm) rm.onclick = () => openReminder(all.filter(d => due(d) && d.phone));
-    const dq = document.getElementById('dq'); dq.oninput = () => { FN.q = dq.value; clearTimeout(dq._t); dq._t = setTimeout(() => { drawDonors(box, D); const n = document.getElementById('dq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+  // ---------- Alumni (Sabiqeen) — one list, used by the Alumni page and Finance → Donors ----------
+  const RELS = [['RUKAN', 'Rukan'], ['UWR', 'Umeedwar'], ['RFQ', 'Rafeeq'], ['NAZIM', 'Nazim (UET)']];
+  const COUNTRIES = ['Saudi Arabia', 'UAE', 'UAE (Dubai)', 'UAE (Abu Dhabi)', 'Qatar', 'Middle East', 'Canada', 'Canada (Ottawa)', 'USA', 'UK', 'Germany', 'Australia', 'South Korea', 'Iraq', 'Japan', 'Turkey', 'Malaysia', 'China', 'Oman', 'Kuwait', 'Bahrain'];
+  const isAbroad = d => COUNTRIES.includes(d.city) || (/^\+/.test(d.phone || '') && !/^\+92/.test(d.phone));
+  const sesOf = s => { s = String(s || ''); const m = s.match(/^([A-Z]+)(?:-(\d{2}))?/), y = s.match(/^(?:19|20)(\d{2})\b/); return { dept: m && !/^\d/.test(s) ? m[1] : '', batch: m && m[2] ? m[2] : y ? y[1] : '' }; };
+  const giving = d => !d.last ? 'never' : (Date.now() - new Date(d.last) < 365 * 864e5 ? 'giving' : 'stopped');
+  const GIVE = { giving: 'Giving (last 12 months)', stopped: 'Stopped (gave before)', never: 'Never gave' };
+  const relsOf = d => String(d.rel || '').split(/[,\s]+/).filter(Boolean);
+  const tagsOf = d => String(d.tags || '').split(',').map(x => x.trim()).filter(Boolean);
+  const AF = { q: '', rel: [], dept: '', batch: '', city: '', place: '', give: '', type: '', tag: '' };
+  const afCount = () => ['dept', 'batch', 'city', 'place', 'give', 'type', 'tag'].filter(k => AF[k]).length + AF.rel.length;
+  function afMatch(d) {
+    const q = AF.q.toLowerCase(), s = sesOf(d.session);
+    if (q && ![d.name, d.phone, d.phones, d.city, d.session, d.notes, d.tags].join(' ').toLowerCase().includes(q)) return false;
+    if (AF.rel.length && !AF.rel.every(r => relsOf(d).includes(r))) return false;
+    if (AF.dept && s.dept !== AF.dept) return false;
+    if (AF.batch && s.batch !== AF.batch) return false;
+    if (AF.city && d.city !== AF.city) return false;
+    if (AF.place === 'abroad' && !isAbroad(d)) return false;
+    if (AF.place === 'pakistan' && isAbroad(d)) return false;
+    if (AF.give && (AF.give === 'due' ? !(d.type === 'Mahana' && !d.paidThisMonth) : giving(d) !== AF.give)) return false;
+    if (AF.type && d.type !== AF.type) return false;
+    if (AF.tag && !tagsOf(d).includes(AF.tag)) return false;
+    return true;
   }
-  function donorRow(d, due, kdue) {
-    const last = d.last ? rs(d.lastAmount) + ' · ' + (since(d.last) === 'today' ? 'today' : since(d.last) + ' ago') : 'No raseed yet';
+  async function renderAlumni() {
+    if (!(hasPerm('finance') || isAdmin())) { location.hash = '#/app'; return; }
+    shell('Alumni', 'Sabiqeen — everyone in one list', '<div class="spinner"></div>', '#/app');
+    try { FN.d = await api('finance'); } catch (e) { document.querySelector('.main').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    FN.tab = 'donors';
+    const main = document.querySelector('.main'); main.innerHTML = '<div id="fbody"></div>';
+    drawDonors(document.getElementById('fbody'), FN.d);
+    let fab = document.getElementById('fab'); if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.setAttribute('aria-label', 'Add a person'); fab.innerHTML = I.plus; $app.appendChild(fab); }
+    fab.onclick = () => openDonor(null);
+  }
+  function drawDonors(box, D) {
+    const all = D.donors;
+    const list = all.filter(afMatch).sort((x, y) => x.name.localeCompare(y.name));
+    const quick = [['rel:RUKAN', 'Rukan'], ['rel:UWR', 'Umeedwar'], ['rel:RFQ', 'Rafeeq'], ['rel:NAZIM', 'Nazim'], ['place:abroad', 'Abroad'], ['give:stopped', 'Stopped giving'], ['give:never', 'Never gave'], ['give:due', 'Mahana due']];
+    const on = k => { const [f, v] = k.split(':'); return f === 'rel' ? AF.rel.includes(v) : AF[f] === v; };
+    const act = [];
+    if (AF.dept) act.push(['dept', 'Dept: ' + AF.dept]); if (AF.batch) act.push(['batch', 'Batch: ' + AF.batch]); if (AF.city) act.push(['city', AF.city]);
+    if (AF.type) act.push(['type', tLabel(AF.type)]); if (AF.tag) act.push(['tag', '#' + AF.tag]); if (AF.place === 'pakistan') act.push(['place', 'In Pakistan']);
+    const dueN = all.filter(d => d.type === 'Mahana' && !d.paidThisMonth && d.phone).length;
+    box.innerHTML = `
+      <div class="toolbar"><div class="search">${I.search}<input class="input" id="dq" placeholder="Search name, number, city" value="${esc(AF.q)}"></div>
+        <button class="btn btn-sv sbtn" id="dflt" aria-label="Filters" title="Filters" style="position:relative">${I.filter || I.search}${afCount() ? `<span class="fbadge">${afCount()}</span>` : ''}</button>
+        <button class="btn btn-sv sbtn" id="svD" aria-label="Save these to phone contacts" title="Save to phone contacts">${I.uplus}</button></div>
+      <div class="chips">${quick.map(([k, l]) => `<button class="chip ${on(k) ? 'on' : ''}" data-qk="${k}">${l}</button>`).join('')}</div>
+      ${act.length ? `<div class="chips">${act.map(([k, l]) => `<button class="chip on" data-rm="${k}">${esc(l)} ✕</button>`).join('')}<button class="chip" id="dclr">Clear all</button></div>` : ''}
+      <div class="mhead"><span>${list.length} of ${all.length} people</span><span>${list.filter(d => d.phone).length} with number</span></div>
+      ${AF.give === 'due' && dueN ? `<button class="banner" id="remind">${I.wa}<span>Send this month's reminder to ${dueN}</span>${I.send}</button>` : ''}
+      <div class="rows">${list.slice(0, FN.lim || 150).map(donorRow).join('') || `<div class="empty">${I.users}<div>No one matches these filters</div></div>`}</div>
+      ${list.length > (FN.lim || 150) ? `<button class="btn btn-sv btn-block" id="dmore">Show all ${list.length}</button>` : ''}`;
+    const redraw = () => drawDonors(box, D);
+    box.querySelectorAll('[data-qk]').forEach(b => b.onclick = () => { const [f, v] = b.dataset.qk.split(':'); if (f === 'rel') AF.rel = AF.rel.includes(v) ? AF.rel.filter(x => x !== v) : AF.rel.concat(v); else AF[f] = AF[f] === v ? '' : v; redraw(); });
+    box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { AF[b.dataset.rm] = ''; redraw(); });
+    const clr = document.getElementById('dclr'); if (clr) clr.onclick = () => { Object.assign(AF, { rel: [], dept: '', batch: '', city: '', place: '', give: '', type: '', tag: '' }); redraw(); };
+    document.getElementById('dflt').onclick = () => openFilters(D, redraw);
+    const more = document.getElementById('dmore'); if (more) more.onclick = () => { FN.lim = 5000; redraw(); };
+    box.querySelectorAll('[data-dn]').forEach(b => b.onclick = e => { if (e.target.closest('a')) return; openDonorCard(all.find(d => d.id === b.dataset.dn)); });
+    document.getElementById('svD').onclick = () => saveAll(list.filter(d => d.phone).map(d => ({ name: d.name + (d.session ? ' ' + d.session : '') + ' UET Sabiq', phone: d.phone })), 'UET Sabiqeen');
+    const rm = document.getElementById('remind'); if (rm) rm.onclick = () => openReminder(all.filter(d => d.type === 'Mahana' && !d.paidThisMonth && d.phone));
+    const dq = document.getElementById('dq'); dq.oninput = () => { AF.q = dq.value; clearTimeout(dq._t); dq._t = setTimeout(() => { redraw(); const n = document.getElementById('dq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+  }
+  function openFilters(D, done) {
+    const all = D.donors, uniq = a => [...new Set(a.filter(Boolean))].sort((x, y) => String(x).localeCompare(String(y)));
+    const depts = uniq(all.map(d => sesOf(d.session).dept)), batches = uniq(all.map(d => sesOf(d.session).batch)).sort((a, b) => ((+a < 50 ? 100 : 0) + +a) - ((+b < 50 ? 100 : 0) + +b));
+    const cities = uniq(all.map(d => d.city)), tags = uniq(all.flatMap(tagsOf));
+    const T = Object.assign({}, AF, { rel: AF.rel.slice() });
+    const opt = (id, label, arr, cur, fmt) => `<div class="field"><label>${label}</label><select class="input" id="${id}"><option value="">Any</option>${arr.map(v => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(fmt ? fmt(v) : v)}</option>`).join('')}</select></div>`;
+    const s = sheet(`<h3>Filters</h3><div class="subt">Use as many as you like together.</div>
+      <label class="lbl2">Relation with Jamiat</label><div class="chips" style="flex-wrap:wrap">${RELS.map(([k, l]) => `<button class="chip ${T.rel.includes(k) ? 'on' : ''}" data-fr="${k}">${l}</button>`).join('')}</div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${opt('fdp', 'Department', depts, T.dept)}${opt('fbt', 'Batch / session', batches, T.batch, v => "'" + v)}</div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${opt('fpl', 'Where', ['pakistan', 'abroad'], T.place, v => v === 'abroad' ? 'Abroad' : 'In Pakistan')}${opt('fct', 'City / country', cities, T.city)}</div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${opt('fgv', 'Ayanat', ['giving', 'stopped', 'never', 'due'], T.give, v => v === 'due' ? 'Mahana — not paid this month' : GIVE[v])}${opt('fty', 'Donor type', D.types, T.type, tLabel)}</div>
+      ${tags.length ? opt('ftg', 'Tag', tags, T.tag, v => '#' + v) : '<div class="hint" style="text-align:left">Tags: open a person → Edit → add a tag (e.g. PEF, Special). Then you can filter by it here.</div>'}
+      <div class="ibar"><button class="btn btn-sv" id="fclr">Clear all</button><button class="btn btn-blue" id="fok">Show</button></div>`);
+    s.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => { const v = b.dataset.fr; T.rel = T.rel.includes(v) ? T.rel.filter(x => x !== v) : T.rel.concat(v); b.classList.toggle('on'); });
+    s.querySelector('#fclr').onclick = () => { Object.assign(AF, { rel: [], dept: '', batch: '', city: '', place: '', give: '', type: '', tag: '' }); s.remove(); done(); };
+    s.querySelector('#fok').onclick = () => {
+      const v = id => (s.querySelector('#' + id) || {}).value || '';
+      Object.assign(AF, { rel: T.rel, dept: v('fdp'), batch: v('fbt'), place: v('fpl'), city: v('fct'), give: v('fgv'), type: v('fty'), tag: v('ftg') });
+      s.remove(); done();
+    };
+  }
+  function donorRow(d) {
+    const g = giving(d), r = relsOf(d);
+    const last = d.last ? rs(d.lastAmount) + ' · ' + (since(d.last) === 'today' ? 'today' : since(d.last) + ' ago') : 'No ayanat yet';
     return `<div class="frow" data-dn="${esc(d.id)}"><span class="av">${esc(initials(d.name))}</span>
-      <span class="tx"><b>${esc(d.name)}${d.type !== 'Not set' ? `<span class="tpill ${tCls(d.type)}">${esc(d.type)}</span>` : ''}</b><small class="${due || kdue ? 'redtxt' : ''}">${due ? 'Not paid this month · ' : kdue ? 'Due for khusoosi · ' : ''}${esc(last)}</small></span>
+      <span class="tx"><b>${esc(d.name)}${d.session ? `<span class="tpill">${esc(d.session)}</span>` : ''}${r.map(x => `<span class="tpill rl-${x}">${x}</span>`).join('')}</b>
+      <small class="${g === 'stopped' ? 'redtxt' : ''}">${d.city ? esc(d.city) + ' · ' : ''}${esc(last)}</small></span>
       ${d.phone ? `<a class="rb" href="${waLink(d.phone)}" target="_blank" rel="noopener" aria-label="WhatsApp">${I.wa}</a>` : ''}</div>`;
   }
   function openDonorCard(d) {
-    const mine = FN.d.ayanat.filter(a => a.donorId === d.id);
-    const s = sheet(`<div class="shead"><span class="av big">${esc(initials(d.name))}</span><div style="flex:1;min-width:0"><h3>${esc(d.name)}</h3><div class="subt" style="margin:0">${esc(d.phone || 'No number')}${d.phones ? ' · ' + esc(d.phones) : ''}</div></div></div>
-      <div class="ibar">${d.phone ? `<a class="btn btn-wa ib" aria-label="WhatsApp" href="${waLink(d.phone)}" target="_blank" rel="noopener">${I.wa}WhatsApp</a><a class="btn btn-call ib" aria-label="Call" href="tel:${esc(d.phone)}">${I.phone}Call</a>${svBtn({ name: d.name + ' Muawin', phone: d.phone }, 'btn btn-sv')}` : ''}<button class="btn btn-sv" id="ded">${I.file}Edit</button></div>
-      <label class="lbl2">Type</label>
-      <div class="chips" id="dty">${FN.d.types.map(t => `<button class="chip ${d.type === t ? 'on' : ''}" data-t="${t}">${tLabel(t)}</button>`).join('')}</div>
-      <div class="dstats"><div><b>${d.last ? rs(d.lastAmount) : '—'}</b><span>${d.last ? 'Last · ' + esc(fdate(d.last)) : 'No raseed yet'}</span></div><div><b>${rs(d.year)}</b><span>This year</span></div><div><b>${d.count}</b><span>Raseeds</span></div></div>
+    const mine = FN.d.ayanat.filter(a => a.donorId === d.id), g = giving(d);
+    const nums = [d.phone].concat(String(d.phones || '').split('/').map(x => x.trim())).filter(Boolean);
+    const s = sheet(`<div class="shead"><span class="av big">${esc(initials(d.name))}</span><div style="flex:1;min-width:0"><h3>${esc(d.name)}</h3><div class="subt" style="margin:0">${[d.session, d.city].filter(Boolean).map(esc).join(' · ') || '—'}</div></div></div>
+      ${relsOf(d).length || tagsOf(d).length ? `<div class="chips" style="flex-wrap:wrap;margin-top:8px">${relsOf(d).map(x => `<span class="tpill rl-${x}" style="margin:0">${x}</span>`).join('')}${tagsOf(d).map(t => `<span class="tpill" style="margin:0">#${esc(t)}</span>`).join('')}</div>` : ''}
+      <div class="ibar">${d.phone ? `<a class="btn btn-wa" href="${waLink(d.phone)}" target="_blank" rel="noopener">${I.wa}WhatsApp</a><a class="btn btn-call" href="tel:${esc(d.phone)}">${I.phone}Call</a>${svBtn({ name: d.name + (d.session ? ' ' + d.session : '') + ' UET Sabiq', phone: d.phone }, 'btn btn-sv')}` : ''}<button class="btn btn-sv" id="ded">${I.file}Edit</button></div>
+      ${nums.length > 1 ? `<div class="kv2" style="margin-bottom:8px">${nums.map((n, i) => `<span>${i ? 'Other' : 'Main'}</span><b><a href="tel:${esc(n)}">${esc(n)}</a> · <a href="${waLink(n)}" target="_blank" rel="noopener">WhatsApp</a></b>`).join('')}</div>` : ''}
+      <div class="dstats"><div><b>${d.last ? rs(d.lastAmount) : '—'}</b><span>${d.last ? 'Last · ' + esc(fdate(d.last)) : 'No ayanat yet'}</span></div><div><b>${rs(d.year)}</b><span>This year</span></div><div><b class="${g === 'stopped' ? 'redt' : g === 'giving' ? 'greent' : ''}">${g === 'giving' ? 'Giving' : g === 'stopped' ? 'Stopped' : 'Never'}</b><span>${d.count} raseed${d.count === 1 ? '' : 's'}</span></div></div>
+      ${hasPerm('finance') ? `<label class="lbl2">Donor type</label><div class="chips" id="dty">${FN.d.types.map(t => `<button class="chip ${d.type === t ? 'on' : ''}" data-t="${t}">${tLabel(t)}</button>`).join('')}</div>` : ''}
       ${d.notes ? `<div class="inote">${esc(d.notes)}</div>` : ''}
-      <button class="btn btn-blue btn-block" id="dnr" style="margin-top:12px">${I.plus} New raseed for ${esc(d.name.split(' ')[0])}</button>
+      ${hasPerm('finance') ? `<button class="btn btn-blue btn-block" id="dnr" style="margin-top:12px">${I.plus} New raseed for ${esc(d.name.split(' ')[0])}</button>` : ''}
       ${mine.length ? `<div class="mhead"><span>Raseeds</span></div><div class="rows">${mine.slice(0, 10).map(ayRow).join('')}</div>` : ''}`);
     s.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
       const old = d.type; d.type = b.dataset.t; s.querySelectorAll('[data-t]').forEach(c => c.classList.toggle('on', c === b));
       try { await api('saveDonor', { donor: d }); toast(d.name + ' → ' + tLabel(d.type)); drawDonors(document.getElementById('fbody'), FN.d); } catch (e) { d.type = old; toast(e.message); }
     });
     s.querySelector('#ded').onclick = () => { s.remove(); openDonor(d); };
-    s.querySelector('#dnr').onclick = () => { s.remove(); openNewRaseed(d); };
+    const nr = s.querySelector('#dnr'); if (nr) nr.onclick = () => { s.remove(); openNewRaseed(d); };
     s.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => { s.remove(); openRaseed(FN.d.ayanat.find(a => a.id === b.dataset.rv)); });
   }
   function openDonor(d) {
-    const s = sheet(`<h3>${d ? 'Edit donor' : 'Add a donor'}</h3>
+    const D = FN.d, uniq = a => [...new Set(a.filter(Boolean))].sort();
+    let rel = d ? relsOf(d) : [];
+    const s = sheet(`<h3>${d ? 'Edit ' + esc(d.name) : 'Add a person'}</h3>
       <div class="field"><label>Name</label><input class="input" id="dn" value="${esc(d ? d.name : '')}"></div>
-      <div class="field"><label>Phone (WhatsApp)</label><input class="input" id="dp" inputmode="tel" value="${esc(d ? d.phone : '')}"></div>
-      <div class="field"><label>Other numbers</label><input class="input" id="dps" value="${esc(d ? d.phones : '')}"></div>
-      <div class="field"><label>Type</label>${sel('dty', FN.d.types.map(t => [t, t === 'Not set' ? 'Not decided' : t]), d ? d.type : 'Not set')}</div>
-      <div class="field"><label>Monthly amount (if Mahana)</label><input class="input" id="dm" inputmode="numeric" value="${d && d.monthly ? d.monthly : ''}"></div>
-      <div class="field"><label>Notes</label><input class="input" id="dno" value="${esc(d ? d.notes : '')}" placeholder="e.g. batch, who knows him"></div>
-      <button class="btn btn-blue btn-block" id="dsv">Save</button>${d ? `<button class="btn btn-rm btn-block" id="ddl" style="margin-top:8px">${I.trash} Remove from list</button>` : ''}`);
+      <div class="field"><label>Phone (WhatsApp)</label><input class="input" id="dp" inputmode="tel" value="${esc(d ? d.phone : '')}" placeholder="03xx xxxxxxx or +966…"></div>
+      <div class="field"><label>Other numbers</label><input class="input" id="dps" value="${esc(d ? d.phones : '')}" placeholder="separate with /"></div>
+      <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="field"><label>Session</label><input class="input" id="dse" value="${esc(d ? d.session : '')}" placeholder="ME-85, CIV-83-S"></div>
+        <div class="field"><label>City / country</label><input class="input" id="dct" list="dctl" value="${esc(d ? d.city : '')}"><datalist id="dctl">${uniq(D.donors.map(x => x.city).concat(COUNTRIES)).map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
+      <label class="lbl2">Relation with Jamiat</label><div class="chips" style="flex-wrap:wrap">${RELS.map(([k, l]) => `<button class="chip ${rel.includes(k) ? 'on' : ''}" data-rl="${k}">${l}</button>`).join('')}</div>
+      <div class="field" style="margin-top:10px"><label>Tags</label><input class="input" id="dtg" list="dtgl" value="${esc(d ? d.tags : '')}" placeholder="e.g. PEF, Special — separate with commas"><datalist id="dtgl">${uniq(D.donors.flatMap(tagsOf)).map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+      ${hasPerm('finance') ? `<div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="field"><label>Donor type</label>${sel('dty', D.types.map(t => [t, tLabel(t)]), d ? d.type : 'Not set')}</div>
+      <div class="field"><label>Monthly (if Mahana)</label><input class="input" id="dm" inputmode="numeric" value="${d && d.monthly ? d.monthly : ''}"></div></div>` : ''}
+      <div class="field"><label>Notes</label><input class="input" id="dno" value="${esc(d ? d.notes : '')}" placeholder="e.g. office, who knows him"></div>
+      <button class="btn btn-blue btn-block" id="dsv">Save</button>${d && hasPerm('finance') ? `<button class="btn btn-rm btn-block" id="ddl" style="margin-top:8px">${I.trash} Remove from list</button>` : ''}`);
+    s.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => { const v = b.dataset.rl; rel = rel.includes(v) ? rel.filter(x => x !== v) : rel.concat(v); b.classList.toggle('on'); });
+    const v = id => (s.querySelector('#' + id) || {}).value;
     s.querySelector('#dsv').onclick = async () => {
-      const body = { id: d ? d.id : '', name: s.querySelector('#dn').value, phone: s.querySelector('#dp').value, phones: s.querySelector('#dps').value, type: s.querySelector('#dty').value, monthly: s.querySelector('#dm').value, notes: s.querySelector('#dno').value };
+      const body = { id: d ? d.id : '', name: v('dn'), phone: v('dp'), phones: v('dps'), session: (v('dse') || '').trim().toUpperCase(), city: v('dct'), rel: RELS.map(r => r[0]).filter(r => rel.includes(r)).join(','),
+        tags: (v('dtg') || '').split(',').map(x => x.trim()).filter(Boolean).join(', '), type: v('dty') !== undefined ? v('dty') : (d ? d.type : 'Not set'), monthly: v('dm') !== undefined ? v('dm') : (d ? d.monthly : ''), notes: v('dno') };
       try { await api('saveDonor', { donor: body }); s.remove(); toast('Saved'); finReload(); } catch (e) { toast(e.message); }
     };
     const dl = s.querySelector('#ddl'); if (dl) dl.onclick = async () => { if (!window.confirm('Remove ' + d.name + ' from the list?')) return; try { await api('deleteDonor', { id: d.id }); s.remove(); toast('Removed'); finReload(); } catch (e) { toast(e.message); } };
