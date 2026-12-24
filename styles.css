@@ -628,3 +628,4 @@ html,body{line-height:1.45}
 .pmb{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .pmb .pno{background:#fff;color:var(--red);border:1px solid #f1c7c7}
 .hint.dup{text-align:left;color:#9a6400;margin:6px 0 0;font-size:12px}
+.who .regs{font-size:12.5px;letter-spacing:.02em}

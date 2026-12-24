@@ -559,8 +559,8 @@
     const pill = late ? `<span class="status st-late">Overdue · ${esc(ago(a.timestamp))}</span>` : `<span class="status ${stClass(a.status)}">${esc(a.status)}</span>`;
     return `<div class="acard ${late ? 'late' : ''}" data-open="${esc(a.id)}">
       <div class="row1"><div class="avatar">${esc(initials(a.name))}</div>
-        <div class="who"><b>${esc(a.name || 'Name not provided')}</b><span>${esc(a.dept || a.code || 'Department unknown')}${isAdmin() ? ' · ' + esc(a.zone) : ''}</span></div>${pill}</div>
-      <div class="meta"><span>Reg. no: <i>${esc(a.reg || '—')}</i></span><span>Applied: <i>${esc(ago(a.timestamp))}</i></span>${a.updatedBy ? `<span>Updated by: <i>${esc(a.updatedBy)}</i></span>` : ''}${a.assignedTo ? `<span>Assigned to: <i>${esc(a.assignedTo)}</i></span>` : ''}</div>
+        <div class="who"><b>${esc(a.name || 'Name not provided')}</b><span class="regs">${esc(a.reg || 'Reg. no. —')}</span></div>${pill}</div>
+      <div class="meta"><span>Applied: <i>${esc(ago(a.timestamp))}</i></span>${a.updatedBy ? `<span>Updated by: <i>${esc(a.updatedBy)}</i></span>` : ''}${a.assignedTo ? `<span>Assigned to: <i>${esc(a.assignedTo)}</i></span>` : ''}</div>
       ${viaTags(a.via)}
       ${a.possible && hasPerm('tanzeem') ? `<div class="pmatch"><div>Possible match in Tanzeem: <b>${esc(a.possible.name)}</b> (${esc(a.possible.level)}${a.possible.dept ? ', ' + esc(a.possible.dept) : ''}${a.possible.phone ? ', ' + esc(a.possible.phone) : ''})</div><div class="pmb"><button class="btn btn-sm" data-merge="${esc(a.id)}" data-mid="${esc(a.possible.id)}">${I.check} Same person</button><button class="btn btn-sm pno" data-nsame="${esc(a.id)}" data-mid="${esc(a.possible.id)}">✕ Not him — new person</button></div></div>` : ''}
       ${a.dupes ? `<div class="hint dup">Filled the form ${a.dupes + 1} times — shown once</div>` : ''}
