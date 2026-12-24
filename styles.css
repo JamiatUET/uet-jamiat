@@ -571,3 +571,17 @@ html,body{line-height:1.45}
 .greent{color:var(--green)}
 .fbadge{position:absolute;top:-4px;right:-4px;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:999px;min-width:17px;height:17px;display:grid;place-items:center;padding:0 4px}
 .rl-RUKAN{background:#e5f3ea;color:#11743d}.rl-UWR{background:#fff1d6;color:#9a6400}.rl-RFQ{background:var(--blue-soft);color:#0b63a8}.rl-NAZIM{background:#efe7fb;color:#6a3fb5}
+/* alumni rows (v27) */
+.prow2{align-items:center}
+.prow2 .av{position:relative;width:42px;height:42px;border-radius:50%;font-size:13.5px}
+.rv-RUKAN{background:#dff3e6;color:#11743d}.rv-UWR{background:#fff0cf;color:#9a6400}.rv-RFQ{background:#dcefff;color:#0b63a8}.rv-NONE{background:#eef1f6;color:#6b7385}
+.av .nz{position:absolute;right:-3px;bottom:-3px;width:17px;height:17px;border-radius:50%;background:#6a3fb5;color:#fff;font-size:9.5px;font-weight:800;font-style:normal;display:grid;place-items:center;border:2px solid #fff;line-height:1}
+.prow2 .tx b{font-size:15px}
+.prow2 .tx small{font-size:12.5px;margin-top:1px}
+.gv{display:flex!important;align-items:center;gap:6px}
+.gv i{width:7px;height:7px;border-radius:50%;flex:none;background:#b8bfcc}
+.gv-giving{color:var(--green)!important}.gv-giving i{background:var(--green)}
+.gv-stopped{color:var(--red)!important}.gv-stopped i{background:var(--red)}
+.chip .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+.chip .dot.nzd{width:15px;height:15px;background:#6a3fb5;color:#fff;font-size:9px;font-style:normal;font-weight:800;text-align:center;line-height:15px;vertical-align:-2px}
+.chip .dot.rv-RUKAN{background:#1f9d55}.chip .dot.rv-UWR{background:#e3a008}.chip .dot.rv-RFQ{background:#0a8fd6}

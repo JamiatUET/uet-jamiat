@@ -1970,7 +1970,7 @@
   function drawDonors(box, D) {
     const all = D.donors;
     const list = all.filter(afMatch).sort((x, y) => x.name.localeCompare(y.name));
-    const quick = [['rel:RUKAN', 'Rukan'], ['rel:UWR', 'Umeedwar'], ['rel:RFQ', 'Rafeeq'], ['rel:NAZIM', 'Nazim'], ['place:abroad', 'Abroad'], ['give:stopped', 'Stopped giving'], ['give:never', 'Never gave'], ['give:due', 'Mahana due']];
+    const quick = [['rel:RUKAN', '<i class="dot rv-RUKAN"></i>Rukan'], ['rel:UWR', '<i class="dot rv-UWR"></i>Umeedwar'], ['rel:RFQ', '<i class="dot rv-RFQ"></i>Rafeeq'], ['rel:NAZIM', '<i class="dot nzd">N</i>Nazim'], ['place:abroad', 'Abroad'], ['give:stopped', 'Stopped giving'], ['give:never', 'Never gave'], ['give:due', 'Mahana due']];
     const on = k => { const [f, v] = k.split(':'); return f === 'rel' ? AF.rel.includes(v) : AF[f] === v; };
     const act = [];
     if (AF.dept) act.push(['dept', 'Dept: ' + AF.dept]); if (AF.batch) act.push(['batch', 'Batch: ' + AF.batch]); if (AF.city) act.push(['city', AF.city]);
@@ -2019,11 +2019,11 @@
     };
   }
   function donorRow(d) {
-    const g = giving(d), r = relsOf(d);
-    const last = d.last ? rs(d.lastAmount) + ' · ' + (since(d.last) === 'today' ? 'today' : since(d.last) + ' ago') : 'No ayanat yet';
-    return `<div class="frow" data-dn="${esc(d.id)}"><span class="av">${esc(initials(d.name))}</span>
-      <span class="tx"><b>${esc(d.name)}${d.session ? `<span class="tpill">${esc(d.session)}</span>` : ''}${r.map(x => `<span class="tpill rl-${x}">${x}</span>`).join('')}</b>
-      <small class="${g === 'stopped' ? 'redtxt' : ''}">${d.city ? esc(d.city) + ' · ' : ''}${esc(last)}</small></span>
+    const g = giving(d), r = relsOf(d), main = r.find(x => x !== 'NAZIM') || '';
+    const meta = [d.session, d.city].filter(Boolean).join(' · ');
+    const ay = g === 'giving' ? `${rs(d.lastAmount)} · ${since(d.last) === 'today' ? 'today' : since(d.last) + ' ago'}` : g === 'stopped' ? `Stopped · last ${since(d.last)} ago` : 'No ayanat yet';
+    return `<div class="frow prow2" data-dn="${esc(d.id)}"><span class="av rv-${main || 'NONE'}">${esc(initials(d.name))}${r.includes('NAZIM') ? '<i class="nz">N</i>' : ''}</span>
+      <span class="tx"><b>${esc(d.name)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}<small class="gv gv-${g}"><i></i>${esc(ay)}</small></span>
       ${d.phone ? `<a class="rb" href="${waLink(d.phone)}" target="_blank" rel="noopener" aria-label="WhatsApp">${I.wa}</a>` : ''}</div>`;
   }
   function openDonorCard(d) {
