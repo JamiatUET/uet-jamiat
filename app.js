@@ -543,6 +543,7 @@
     root.querySelectorAll('[data-move]').forEach(b => b.onclick = () => openMove(b.dataset.move));
     root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => removeReq(b.dataset.rm));
     root.querySelectorAll('[data-merge]').forEach(b => b.onclick = () => mergeApp(b.dataset.merge, b.dataset.mid));
+    root.querySelectorAll('[data-nsame]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('notSame', { id: b.dataset.nsame, memberId: b.dataset.mid }); const a = S.items.find(x => x.id === b.dataset.nsame); if (a) delete a.possible; toast('Okay — marked as a new person'); drawJoining(); } catch (e) { toast(e.message); b.disabled = false; } });
     root.querySelectorAll('[data-open]').forEach(b => b.onclick = e => { if (!e.target.closest('a,button')) openUpdate(b.dataset.open); });
   }
   const viaTags = v => (v && v.length) ? `<div class="tags via">${v.map(x => `<span>${I.star} ${esc(String(x.e).replace(/\s*20\d\d\s*/, ' ').replace(/Engineers? Leadership Camp/i, 'ELC').trim())} · ${esc(x.l)}</span>`).join('')}</div>` : '';
@@ -561,7 +562,8 @@
         <div class="who"><b>${esc(a.name || 'Name not provided')}</b><span>${esc(a.dept || a.code || 'Department unknown')}${isAdmin() ? ' · ' + esc(a.zone) : ''}</span></div>${pill}</div>
       <div class="meta"><span>Reg. no: <i>${esc(a.reg || '—')}</i></span><span>Applied: <i>${esc(ago(a.timestamp))}</i></span>${a.updatedBy ? `<span>Updated by: <i>${esc(a.updatedBy)}</i></span>` : ''}${a.assignedTo ? `<span>Assigned to: <i>${esc(a.assignedTo)}</i></span>` : ''}</div>
       ${viaTags(a.via)}
-      ${a.possible && hasPerm('tanzeem') ? `<div class="pmatch"><div>Possible match in Tanzeem: <b>${esc(a.possible.name)}</b> (${esc(a.possible.level)}${a.possible.dept ? ', ' + esc(a.possible.dept) : ''}${a.possible.phone ? ', ' + esc(a.possible.phone) : ''})</div><button class="btn btn-sm" data-merge="${esc(a.id)}" data-mid="${esc(a.possible.id)}">${I.check} Same person</button></div>` : ''}
+      ${a.possible && hasPerm('tanzeem') ? `<div class="pmatch"><div>Possible match in Tanzeem: <b>${esc(a.possible.name)}</b> (${esc(a.possible.level)}${a.possible.dept ? ', ' + esc(a.possible.dept) : ''}${a.possible.phone ? ', ' + esc(a.possible.phone) : ''})</div><div class="pmb"><button class="btn btn-sm" data-merge="${esc(a.id)}" data-mid="${esc(a.possible.id)}">${I.check} Same person</button><button class="btn btn-sm pno" data-nsame="${esc(a.id)}" data-mid="${esc(a.possible.id)}">✕ Not him — new person</button></div></div>` : ''}
+      ${a.dupes ? `<div class="hint dup">Filled the form ${a.dupes + 1} times — shown once</div>` : ''}
       ${a.note ? `<div class="inote">${esc(a.note)}</div>` : ''}
       <div class="actions">
         ${a.phone ? `<a class="btn btn-call ib" aria-label="Call" href="tel:${esc(a.phone)}">${I.phone}<span class="bl">Call</span></a><a class="btn btn-wa ib" aria-label="WhatsApp" href="${waLink(a.phone)}" target="_blank" rel="noopener">${I.wa}<span class="bl">WhatsApp</span></a>${svBtn(a)}` : ''}
@@ -581,29 +583,41 @@
     const a = S.items.find(x => x.id === id); if (!a) return;
     let chosen = a.status;
     const fd = a.formData || {};
-    const extra = Object.keys(fd).map(k => `<dt>${esc(k)}</dt><dd>${esc(fd[k])}</dd>`).join('');
+    const extra = Object.keys(fd).filter(k => String(fd[k] == null ? '' : fd[k]).trim()).map(k => `<div class="fr"><span>${esc(k)}</span><b>${esc(fd[k])}</b></div>`).join('');
     const s = sheet(`
       <h3>${esc(a.name || 'Applicant')}</h3>
       <div class="subt">${esc(a.dept || a.code || '')} · ${esc(a.reg || '')} · ${esc(a.phone || '')}</div>
-      ${extra ? `<details style="margin-bottom:12px"><summary style="cursor:pointer;color:var(--blue);font-weight:600;font-size:14px;margin-bottom:8px">View full form response</summary><dl class="kv">${extra}</dl></details>` : ''}
+      ${extra ? `<details class="fresp"><summary>${I.file} View full form response</summary><div class="frlist">${extra}</div></details>` : ''}
+      <div class="fixbox"><div class="fixh">Details <small>— fix if entered wrong in the form</small></div>
+        <div class="field"><label>Name</label><input class="input" id="uname" value="${esc(a.name || '')}"></div>
+        <div class="two"><div class="field"><label>Phone</label><input class="input" id="uph" inputmode="tel" value="${esc(a.phone || '')}" placeholder="03xx xxxxxxx"></div>
+          <div class="field"><label>Reg. no.</label><input class="input" id="ureg" value="${esc(a.reg || '')}" placeholder="2025-CS-12"></div></div></div>
       <div class="field"><label>Status</label><div class="opts">${S.statuses.map(st => `<button class="opt ${st === chosen ? 'on' : ''}" data-st="${esc(st)}">${esc(st)}</button>`).join('')}</div></div>
       ${isAdmin() ? `<div class="field"><label>Zone</label><select class="input" id="uz">${zoneOrder().map(z => `<option ${z === a.zone ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label>Assigned to</label><input class="input" id="ua" value="${esc(a.assignedTo || '')}" placeholder="e.g. Ali Zain"></div>
       <div class="field"><label>Notes</label><textarea class="input" id="un" placeholder="What was discussed?">${esc(a.note || '')}</textarea></div>
       <button class="btn btn-navy btn-block" id="us">Save</button>
+      <button class="btn btn-block btn-rm" id="ufake" style="margin-top:10px">${I.trash} Fake / wrong form — delete</button>
       ${hasPerm('tanzeem') ? `<button class="btn btn-block" style="background:var(--green-soft);color:var(--green);margin-top:10px" id="toTz">${I.users} Add to Tanzeem as Karkun</button>` : ''}`);
     const toTz = s.querySelector('#toTz'); if (toTz) toTz.onclick = async () => {
       toTz.disabled = true;
+      const ed = { name: s.querySelector('#uname').value, phone: s.querySelector('#uph').value, reg: s.querySelector('#ureg').value };
+      if (ed.name !== (a.name || '') || ed.phone !== (a.phone || '') || ed.reg !== (a.reg || '')) { try { await api('update', Object.assign({ id, status: chosen, note: s.querySelector('#un').value, assignedTo: s.querySelector('#ua').value }, ed)); Object.assign(a, ed); } catch (e) { toast(e.message); toTz.disabled = false; return; } }
       try { await api('fromApplication', { id }); toast('Added to Tanzeem as Karkun'); Object.assign(a, { status: 'Already in Tanzeem', member: { level: 'Karkun', name: a.name } }); s.remove(); drawJoining(); } catch (e) { toast(e.message); toTz.disabled = false; }
     };
     s.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { chosen = b.dataset.st; s.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); });
+    s.querySelector('#ufake').onclick = async () => {
+      if (!window.confirm('Delete this form response (' + (a.name || 'no name') + ')? It will not show again.')) return;
+      try { await api('remove', { id, reason: 'Fake / wrong form' }); S.items = S.items.filter(x => x.id !== id); s.remove(); toast('Deleted'); drawJoining(); } catch (e) { toast(e.message); }
+    };
     s.querySelector('#us').onclick = async () => {
       const btn = s.querySelector('#us'); btn.disabled = true; btn.textContent = 'Saving…';
-      const body = { id, status: chosen, note: s.querySelector('#un').value, assignedTo: s.querySelector('#ua').value };
+      const body = { id, status: chosen, note: s.querySelector('#un').value, assignedTo: s.querySelector('#ua').value, name: s.querySelector('#uname').value, phone: s.querySelector('#uph').value, reg: s.querySelector('#ureg').value };
       const uz = s.querySelector('#uz'); if (uz) body.zone = uz.value;
       try {
-        await api('update', body);
-        Object.assign(a, { status: chosen, note: body.note, assignedTo: body.assignedTo, updatedBy: S.user.name, zone: body.zone || a.zone });
+        const r = await api('update', body);
+        Object.assign(a, { status: r.linked ? 'Already in Tanzeem' : chosen, note: body.note, assignedTo: body.assignedTo, updatedBy: S.user.name, zone: r.zone || body.zone || a.zone, name: body.name || a.name, phone: body.phone, reg: body.reg });
+        if (r.linked) { fetchList().then(drawJoining).catch(() => { }); toast('Found in Tanzeem — linked'); }
         s.remove(); toast('Saved');
         if (/^\/app\/(dashboard|progress)/.test(route())) renderProgress(); else drawJoining();
       } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = 'Save'; }
@@ -655,7 +669,7 @@
   function openMove(id) {
     const a = S.items.find(x => x.id === id); if (!a) return;
     const s = sheet(`<h3>Move ${esc(a.name || 'applicant')}</h3><div class="subt">${esc(a.reg || '')} · currently in ${esc(a.zone)}</div>
-      <div class="opts">${zoneOrder().filter(z => z !== a.zone).map(z => `<button class="opt" data-to="${esc(z)}">${esc(z)}</button>`).join('')}</div>`);
+      <div class="opts">${zoneOrder().map(z => z === a.zone ? `<button class="opt on" disabled>${esc(z)} · now</button>` : `<button class="opt" data-to="${esc(z)}">${esc(z)}</button>`).join('')}</div>`);
     s.querySelectorAll('[data-to]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { await api('update', { id, status: a.status, note: a.note, assignedTo: a.assignedTo, zone: b.dataset.to }); a.zone = b.dataset.to; s.remove(); toast('Moved to ' + b.dataset.to); drawJoining(); }

@@ -613,3 +613,18 @@ html,body{line-height:1.45}
 .mb.done{background:#f3f5f8;color:#8a93a3;cursor:default}
 .mb.x{grid-column:1/-1;background:#fdf3f3;color:var(--red);font-weight:600}
 @media (max-width:360px){.mb span{display:none}}
+/* form response + fix details (v29) */
+.fresp{margin:0 0 14px;border:1px solid var(--line);border-radius:14px;background:#f8fafc;overflow:hidden}
+.fresp summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:12px 14px;color:var(--blue);font-weight:700;font-size:14px}
+.fresp summary::-webkit-details-marker{display:none}
+.fresp summary svg{width:18px;height:18px}
+.frlist{padding:0 14px 8px;max-height:55vh;overflow:auto}
+.fr{padding:9px 0;border-top:1px solid var(--line)}
+.fr span{display:block;font-size:11.5px;color:var(--muted);line-height:1.35;margin-bottom:2px}
+.fr b{display:block;font-size:14px;font-weight:600;color:var(--ink-1);word-break:break-word;white-space:pre-wrap}
+.fixbox{border:1px dashed #c9d3e3;border-radius:14px;padding:10px 12px 2px;margin:0 0 14px}
+.fixh{font-weight:700;font-size:13.5px;margin-bottom:8px}.fixh small{font-weight:500;color:var(--muted)}
+.fixbox .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pmb{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pmb .pno{background:#fff;color:var(--red);border:1px solid #f1c7c7}
+.hint.dup{text-align:left;color:#9a6400;margin:6px 0 0;font-size:12px}
