@@ -641,3 +641,19 @@ html,body{line-height:1.45}
 .fresp .fr b{font-size:13.5px}
 .fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
 .fchips i{font-style:normal;font-size:12.5px;font-weight:600;background:#e7f2fd;color:#0b63a8;padding:4px 9px;border-radius:999px}
+/* Naye app ke chhote additions (baqi design ../styles.css se) */
+.login2{min-height:100vh;background:var(--ink-1);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center}
+.login2 .lg{width:84px;height:84px;border-radius:50%;background:#fff;padding:6px;margin-bottom:6px}
+.login2 h1{font-size:24px}
+.login2 p{color:#aebce6;margin-bottom:10px}
+.login2 .btn{max-width:320px;gap:10px}
+.login2 small{color:#8fa0d0;max-width:300px;margin-top:8px}
+.sec{font-weight:700;font-size:13px;color:var(--ink-1);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 8px}
+.rrow{display:flex;align-items:center;gap:8px;background:#f5f8fc;border-radius:10px;padding:9px 12px;margin-bottom:6px}
+.rrow b{font-size:14px}.rrow span{color:var(--muted);font-size:13px;flex:1}
+.rrow .rx{border:0;background:#fde8ea;color:var(--red);border-radius:8px;width:28px;height:28px;cursor:pointer}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mrow.tzr{padding:10px 12px}
+.lvtag.st-new{background:#fde8ea;color:var(--red)}
+.lvtag.st-done{background:#e3f5ec;color:var(--green)}
+.linkbtn{background:none;border:0;color:var(--blue);font-weight:600;cursor:pointer;width:100%}

@@ -16,8 +16,8 @@
   const SPECIAL = ['Girls', 'Others'];
   const realZones = () => (S.meta && S.meta.zones) || DEFAULT_ZONES;
   const zoneOrder = () => [...new Set(realZones().concat(SPECIAL))];
-  const PERM_LABELS = { requests: 'Membership requests', tanzeem: 'Tanzeem', reports: 'Monthly reports', finance: 'Finance', media: 'Media' };
-  const ROLE_LABELS = { admin: 'Nazim-e-Jamia (full access)', zone: 'Nazim Zone', member: 'Member' };
+  
+  
   const NEW = 'New';
   let installEvt = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; const b = document.getElementById('pwaBtn'); if (b) b.classList.remove('hidden'); });
@@ -85,7 +85,7 @@
   const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   function waLink(p) { let d = String(p || '').replace(/\D/g, ''); if (d[0] === '0') d = '92' + d.slice(1); return 'https://wa.me/' + d; }
   const isAdmin = () => S.user && S.user.role === 'admin';
-  const canManageUsers = () => S.user && (S.user.role === 'admin' || S.user.role === 'zone');
+  
   const hasPerm = p => S.user && (S.user.role === 'admin' || (S.user.perms || ['requests']).indexOf(p) >= 0);
   async function loadMeta(force) { if (S.meta && !force) return S.meta; const j = await api('meta'); S.meta = j; return j; }
   function imgUrl(u) {
@@ -121,12 +121,17 @@
   const BG = {};
   let bgRerender = null;
   async function netApi(action, body) {
+    if (action !== 'site' && action !== 'config') {
+      await fbAuthReady(); // app khulte hi Gmail session wapas aane ka intezar
+      if (FB.user()) S.token = await FB.token(); // Gmail login ka token (Google khud taaza rakhta hai)
+    }
     const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, token: S.token }, body)) });
     const txt = await r.text(); const j = JSON.parse(txt);
     if (!j.ok && j.error === 'SESSION_EXPIRED') { logout(true); throw new Error('Your session has expired. Please sign in again.'); }
     if (!j.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
     return { j, txt };
   }
+  const fbAuthReady = () => new Promise(res => { const go = () => FB.authReady.then(res); window.FB ? go() : window.addEventListener('fb-ready', go, { once: true }); });
   function busy(on) { const b = document.getElementById('rfBtn'); if (b) b.classList.toggle('spin', !!on); }
   async function api(action, body = {}) {
     if (window.MOCK_API) return window.MOCK_API(action, Object.assign({ token: S.token }, body));
@@ -194,9 +199,13 @@
   function render() {
     const r = route();
     if (r.startsWith('/app')) {
-      if (!S.token) { location.hash = '#/login'; return; }
+      if (!S.token) {
+        if (!fbAuthKnown) { $app.innerHTML = '<div class="spinner"></div>'; return; } // Gmail session wapas aa raha hai
+        S.next = location.hash; location.hash = '#/login'; return;
+      }
       const sub = r.split('/')[2] || 'home';
-      return ({ home: renderHome, joining: renderJoining, dashboard: renderProgress, progress: renderProgress, accounts: renderAccounts, zones: renderStructure, structure: renderStructure, tanzeem: renderTanzeem, report: renderReports, events: renderEvents, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, finance: renderFinance, alumni: renderAlumni, expense: renderExpense, contacts: renderContacts, messages: renderMessages }[sub] || renderHome)();
+      if (FB_PAGES.includes(sub)) return renderFb(sub);
+      return ({ home: renderHome, dashboard: renderProgress, progress: renderProgress, zones: renderStructure, structure: renderStructure, report: renderReports, media: renderIJT, captions: renderIJT, ijt: renderIJT, upload: renderUpload, website: renderWebsite, coverage: renderCoverage, finance: renderFinance, alumni: renderAlumni, expense: renderExpense, messages: renderMessages }[sub] || renderHome)();
     }
     if (r === '/login') return S.token ? (location.hash = '#/app') : renderLogin();
     if (r === '/join') return renderJoin();
@@ -379,40 +388,58 @@
     b.onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; b.classList.add('hidden'); };
   }
 
-  // ---------- login ----------
+  // ---------- Firebase screens (Tanzeem, Membership Requests, Events) ----------
+  const FB_PAGES = ['tanzeem', 'joining', 'events'];
+  function renderFb(sub) {
+    if (!window.FB || !FB.ready()) { shell(sub === 'joining' ? 'Membership Requests' : sub[0].toUpperCase() + sub.slice(1), 'Load ho raha hai…', '<div class="spinner"></div>', '#/app'); return; }
+    FB.pages[sub]();
+    const me = document.getElementById('meBtn'); if (me) me.onclick = openAccountSheet;
+  }
+  function fbChanged() {
+    const sub = route().split('/')[2] || 'home';
+    if (route().startsWith('/app') && !document.querySelector('.scrim') && (FB_PAGES.includes(sub) || sub === 'home')) { const y = scrollY; render(); scrollTo(0, y); }
+  }
+
+  // ---------- login (Gmail) ----------
   function renderLogin() {
     $app.innerHTML = `
-    <div class="login-wrap"><form class="login-card" id="lf" autocomplete="on">
+    <div class="login-wrap"><div class="login-card">
       <img class="logo" src="jamiat.png" alt="">
       <h2>Member Login</h2>
-      <div class="subt">Jamiat UET · Office bearers only</div>
-      <div class="field"><label>Username</label><input class="input" name="u" autocapitalize="none" autocomplete="username" required></div>
-      <div class="field"><label>Password</label><input class="input" name="p" type="password" autocomplete="current-password" required></div>
+      <div class="subt">Jamiat UET · Apni Gmail se</div>
+      <button class="btn btn-navy btn-block" id="gl" style="gap:10px"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> Sign in with Google</button>
       <div class="err" id="le"></div>
-      <button class="btn btn-navy btn-block" id="lb">Sign in</button>
-      <button type="button" class="linkbtn" id="fp" style="display:block;margin:14px auto 0">Forgot password?</button>
+      <div class="hint" style="margin-top:10px">Sirf woh Gmail chalegi jo Nazim-e-Jamia ne Tanzeem mein aap ke naam pe lagayi ho.</div>
       <a class="back-link" href="#/">← Back to website</a>
-    </form></div>`;
-    document.getElementById('lf').onsubmit = async e => {
-      e.preventDefault();
-      const b = document.getElementById('lb'), er = document.getElementById('le');
-      b.disabled = true; b.textContent = 'Signing in…'; er.textContent = '';
-      try {
-        const j = await api('login', { username: e.target.u.value, password: e.target.p.value });
-        S.token = j.token; S.user = j.user;
-        localStorage.setItem('uj_token', S.token); localStorage.setItem('uj_user', JSON.stringify(S.user));
-        pushLogin();
-        location.hash = '#/app';
-      } catch (err) { er.textContent = err.message; b.disabled = false; b.textContent = 'Sign in'; }
-    };
-    document.getElementById('fp').onclick = () => {
-      const s = sheet(`<h3>Reset your password</h3><div class="subt">Enter your username or email. If your account has an email address, a new password will be sent to it. Otherwise, ask Nazim-e-Jamia or your Nazim Zone to reset it.</div>
-        <div class="field"><label>Username or email</label><input class="input" id="fpi" autocapitalize="none"></div><button class="btn btn-navy btn-block" id="fps">Send new password</button>`);
-      s.querySelector('#fps').onclick = async () => { const b = s.querySelector('#fps'); b.disabled = true; try { const j = await api('forgotPassword', { identifier: s.querySelector('#fpi').value }); s.remove(); toast(j.message || 'Done'); } catch (e) { toast(e.message); b.disabled = false; } };
+    </div></div>`;
+    document.getElementById('gl').onclick = () => {
+      if (!window.FB) return toast('Thora intezar karein…');
+      FB.login().catch(e => { document.getElementById('le').textContent = e.message; });
     };
   }
+  /** Gmail login ho gaya: kaun hai aur kya access hai */
+  async function afterFbLogin(user) {
+    try {
+      S.token = await FB.token();
+      const ok = await FB.start(user);
+      if (!ok) { S.token = ''; renderNoAccess(user.email); return; }
+      const j = await netApi('me', {}).then(x => x.j);
+      S.user = j.user;
+      localStorage.setItem('uj_user', JSON.stringify(S.user)); localStorage.removeItem('uj_token');
+      pushLogin();
+      const next = S.next || (route().startsWith('/app') ? location.hash : '#/app'); S.next = '';
+      if (location.hash !== next) location.hash = next; else render();
+    } catch (e) { toast(e.message); }
+  }
+  function renderNoAccess(email) {
+    $app.innerHTML = `<div class="login-wrap"><div class="login-card"><img class="logo" src="jamiat.png" alt="">
+      <h2>Ijazat nahi</h2><div class="subt">Nazim-e-Jamia se kahein ke Tanzeem mein aap ke card pe yeh Gmail laga dein:</div>
+      <b style="display:block;margin:8px 0 16px">${esc(email)}</b>
+      <button class="btn btn-sv btn-block" id="ol">Doosri Gmail se login</button></div></div>`;
+    document.getElementById('ol').onclick = () => FB.logout();
+  }
   function logout(silent) {
-    if (!silent) api('logout').catch(() => { });
+    if (window.FB) { FB.stop(); FB.logout(); }
     cclear(); S.token = ''; S.user = null; localStorage.removeItem('uj_token'); localStorage.removeItem('uj_user');
     if (window.OneSignalDeferred) OneSignalDeferred.push(async O => { try { await O.logout(); } catch (e) { } });
     location.hash = '#/login';
@@ -441,11 +468,11 @@
   async function renderHome() {
     const u = S.user || {}, r0 = route();
     shell('Jamiat UET', u.name === roleText() ? roleText() : (u.name + ' · ' + roleText()), '<div class="spinner"></div>');
-    try { if (hasPerm('requests')) await fetchList(); } catch (e) { toast(e.message); }
     try { S.unread = (await api('inbox')).unread || 0; } catch (e) { S.unread = 0; }
     if (r0 !== route()) return;
-    const fresh = S.items.filter(a => a.status === NEW).length, tzN = S.items.filter(isTz).length;
-    const late = S.items.filter(isLate).length;
+    // Requests ki ginti Firebase se (foran)
+    const reqs = window.FB && FB.ready() ? FB.people().filter(p => p.request && p.request.status !== 'Removed') : [];
+    const fresh = reqs.filter(p => !FB.inTanzeem(p) && (p.request.status || 'New') === 'New').length, tzN = reqs.filter(p => FB.inTanzeem(p)).length;
     const showPush = cfg().oneSignalAppId && !pushEnabled();
     document.querySelector('.main').innerHTML = `
       <div class="greet">Assalam-o-Alaikum, ${esc(u.name || '')}</div>
@@ -453,7 +480,7 @@
       ${showPush ? `<div class="notice">Turn on notifications to be alerted when someone applies. <button class="linkbtn" id="pushBtn">Enable notifications</button></div>` : ''}
       <div class="tiles">
         <a class="tile" href="#/app/messages"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.megaphone}</div>${S.unread ? `<span class="badge">${S.unread}</span>` : ''}<div><b>Messages</b><small>${S.unread ? S.unread + ' unread' : 'Notices & discussions'}</small></div></a>
-        ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${late ? late + ' overdue · ' : ''}${S.items.length} forms · ${tzN} in Tanzeem</small></div></a>` : ''}
+        ${hasPerm('requests') ? `<a class="tile" href="#/app/joining"><div class="ic">${I.inbox}</div>${fresh ? `<span class="badge">${fresh}</span>` : ''}<div><b>Membership Requests</b><small>${reqs.length} forms · ${tzN} in Tanzeem</small></div></a>` : ''}
         ${hasPerm('tanzeem') ? `<a class="tile" href="#/app/tanzeem"><div class="ic" style="background:#eaf6ef;color:var(--green)">${I.users}</div><div><b>Tanzeem</b><small>Arkan · Umeedwaran · Rufaqa · Karkunan</small></div></a>` : ''}
         ${isAdmin() || hasPerm('requests') ? `<a class="tile" href="#/app/events"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.star}</div><div><b>Events</b><small>Participants, contact & Tanzeem</small></div></a>` : ''}
         ${hasPerm('finance') || isAdmin() ? `<a class="tile" href="#/app/alumni"><div class="ic" style="background:#eef0fb;color:#4a55a2">${I.users}</div><div><b>Alumni</b><small>Sabiqeen — filters, contact, ayanat</small></div></a>` : ''}
@@ -462,7 +489,6 @@
         ${isAdmin() ? `
         <a class="tile" href="#/app/progress"><div class="ic" style="background:#fdeef0;color:var(--red)">${I.chart}</div><div><b>Progress</b><small>Zone by zone</small></div></a>
         <a class="tile" href="#/app/report"><div class="ic" style="background:#e7f6fd;color:var(--blue)">${I.file}</div><div><b>Monthly Report</b><small>Jaiza-e-Karkardagi</small></div></a>
-        <a class="tile" href="#/app/accounts"><div class="ic" style="background:#e7f6fd;color:var(--ink-3)">${I.key}</div><div><b>Accounts</b><small>Users, roles & access</small></div></a>
         <a class="tile" href="#/app/structure"><div class="ic" style="background:#fff5dc;color:var(--amber)">${I.sitemap}</div><div><b>Our Structure</b><small>Hierarchy & where we are</small></div></a>` : ''}
       </div>
       ${hasPerm('media') ? `<h3 class="h-sec">Media</h3><div class="tiles">
@@ -634,46 +660,15 @@
     };
   }
   function openAccountSheet() {
-    const s = sheet(`<h3>${esc(S.user.name || 'Account')}</h3><div class="subt">Signed in as @${esc(S.user.username)} · ${esc(roleText())}</div>
+    const s = sheet(`<h3>${esc(S.user.name || 'Account')}</h3><div class="subt">${esc(S.user.email || S.user.username)} · ${esc(roleText())}</div>
       ${cfg().oneSignalAppId ? `<button class="btn btn-block" style="background:var(--blue-soft);color:var(--ink-1);margin-bottom:14px" id="pn">${I.bell} Enable notifications</button>` : ''}
-      <div class="field"><label>Current password</label><input class="input" type="password" id="po" autocomplete="current-password"></div>
-      <div class="field"><label>New password (at least 6 characters)</label><input class="input" type="password" id="pw" autocomplete="new-password"></div>
-      <button class="btn btn-navy btn-block" id="ps">Change password</button>
-      <button class="btn btn-rm btn-block" id="pout" style="margin-top:10px">${I.logout} Sign out</button>`);
+      <button class="btn btn-rm btn-block" id="pout">${I.logout} Sign out</button>`);
     s.querySelector('#pout').onclick = () => { if (window.confirm('Sign out?')) { s.remove(); logout(); } };
     const pn = s.querySelector('#pn'); if (pn) pn.onclick = () => { s.remove(); askPush(); };
-    s.querySelector('#ps').onclick = async () => {
-      try { await api('changePassword', { oldPassword: s.querySelector('#po').value, newPassword: s.querySelector('#pw').value }); s.remove(); toast('Password changed'); }
-      catch (e) { toast(e.message); }
-    };
   }
 
   // ---------- admin dashboard ----------
-  async function renderDashboard() {
-    shell('Zone Dashboard', 'Nazim-e-Jamia', '<div class="spinner"></div>', '#/app');
-    let stats = [];
-    try { const j = await api('stats'); stats = j.stats || []; await fetchList(); } catch (e) { toast(e.message); }
-    try { await loadMeta(); } catch (e) { }
-    stats.sort((a, b) => zoneOrder().indexOf(a.zone) - zoneOrder().indexOf(b.zone));
-    const T = stats.reduce((t, z) => { ['total', 'naya', 'late', 'contacted', 'joined'].forEach(k => t[k] += z[k]); return t; }, { total: 0, naya: 0, late: 0, contacted: 0, joined: 0 });
-    const pct = T.total ? Math.round(T.contacted * 100 / T.total) : 0;
-    const lateList = S.items.filter(isLate).slice(0, 8);
-    document.querySelector('.main').innerHTML = `
-      <div class="kpis">
-        <div class="kpi blue"><b>${T.total}</b><span>Total requests</span></div>
-        <div class="kpi"><b>${T.naya}</b><span>Awaiting contact</span></div>
-        <div class="kpi red"><b>${T.late}</b><span>Overdue (${S.lateHours}h+)</span></div>
-        <div class="kpi green"><b>${T.joined}</b><span>Met / added</span></div>
-      </div>
-      <div class="acard"><b style="font-size:14px">Contacted so far: ${pct}%</b><div class="progress"><i style="width:${pct}%"></i></div></div>
-      <h3 class="h-sec">By zone</h3>
-      <table class="zt"><tr><th>Zone</th><th>Total</th><th>Pending</th><th>Overdue</th><th>Contacted</th><th>Joined</th></tr>
-        ${stats.map(z => `<tr><td>${esc(z.zone)}</td><td>${z.total}</td><td>${z.naya}</td><td class="${z.late ? 'red' : ''}">${z.late}</td><td>${z.contacted}</td><td>${z.joined}</td></tr>`).join('')}
-        <tr class="tot"><td>Total</td><td>${T.total}</td><td>${T.naya}</td><td class="${T.late ? 'red' : ''}">${T.late}</td><td>${T.contacted}</td><td>${T.joined}</td></tr>
-      </table>
-      ${lateList.length ? `<h3 class="h-sec">Oldest uncontacted requests</h3><div class="list">${lateList.map(card).join('')}</div>` : ''}`;
-    bindCards(document.querySelector('.main'));
-  }
+  
 
   // ---------- move / remove (Girls & Others) ----------
   function openMove(id) {
@@ -693,149 +688,16 @@
   }
 
   // ---------- accounts ----------
-  let USERS = [];
-  async function renderAccounts() {
-    if (!canManageUsers()) { location.hash = '#/app'; return; }
-    shell('Accounts', isAdmin() ? 'All users' : S.user.zone + ' team', '<div class="spinner"></div>', '#/app');
-    try { const [j] = await Promise.all([api('users'), loadMeta()]); USERS = j.users || []; } catch (e) { toast(e.message); }
-    drawAccounts();
-  }
-  function drawAccounts() {
-    // every login belongs to one person; grouped by what that person can see
-    const GL = { jamia: 'Nazim-e-Jamia', zone: 'Zone Nazims', dept: 'Department & hostel Nazims', media: 'Media team' };
-    const groups = {};
-    USERS.forEach(u => { const g = GL[accessOf(u)]; (groups[g] = groups[g] || []).push(u); });
-    const order = Object.values(GL);
-    const main = document.querySelector('.main');
-    main.innerHTML = `
-      <div class="toolbar"><div class="greet" style="flex:1;margin:0">${USERS.length} account${USERS.length === 1 ? '' : 's'}</div>
-        <button class="btn btn-blue" id="newUser">${I.plus} New account</button></div>
-      <div class="notice">${isAdmin() ? 'Every login belongs to one person from Tanzeem. Choose the person, then what they can see.' : 'You can give app access to people of ' + esc(S.user.zone) + ' for their department or hostel.'}</div>
-      ${order.filter(g => groups[g]).map(g => `<h3 class="h-sec">${esc(g)}</h3><div class="list">${groups[g].map(userCard).join('')}</div>`).join('')}`;
-    document.getElementById('newUser').onclick = () => openUser(null);
-    main.querySelectorAll('[data-user]').forEach(b => b.onclick = () => openUser(USERS.find(u => u.username === b.dataset.user)));
-  }
+  
+  
+  
   // access types: Jamia (everything) / Zone / Department or hostel / Media only — media can be added to Zone or Department
-  const ACCESS = { jamia: 'Everything · Nazim-e-Jamia', zone: 'A whole zone · Nazim Zone', dept: 'Department / hostel', media: 'Media only' };
-  const accessOf = u => u.role === 'admin' ? 'jamia' : u.role === 'zone' ? 'zone' : ((u.perms || []).indexOf('media') >= 0 && !(u.perms || []).some(p => p === 'requests' || p === 'tanzeem')) ? 'media' : 'dept';
-  function userCard(u) {
-    const t = accessOf(u), media = t !== 'jamia' && t !== 'media' && (u.perms || []).indexOf('media') >= 0;
-    const scope = t === 'jamia' ? 'Sees everything' : t === 'zone' ? 'Sees the whole ' + u.zone : t === 'media' ? 'Media screens only' : (u.depts && u.depts.length ? u.depts.join(', ') : 'No department chosen');
-    return `<div class="acard" ${u.canEdit ? `data-user="${esc(u.username)}" style="cursor:pointer"` : ''}>
-      <div class="row1"><div class="avatar">${esc(initials(u.name || u.username))}</div>
-        <div class="who"><b>${esc(u.member ? u.member.name : (u.name || u.username))}</b><span>@${esc(u.username)}${u.member ? ' · ' + esc(u.member.level) + (u.member.dept ? ' · ' + esc(u.member.dept) : '') : (u.role !== 'admin' ? ' · not linked to Tanzeem' : '')}</span></div>
-        <span class="status ${u.active ? 'st-good' : 'st-late'}">${u.active ? esc(ACCESS[t].split(' · ')[0]) : 'Paused'}</span></div>
-      <div class="meta"><span>${esc(scope)}${media ? ' · + Media' : ''}${t !== 'jamia' && (u.perms || []).indexOf('finance') >= 0 ? ' · + Finance' : ''}</span>${u.pendingPassword ? '<span><i>First-time password not yet used</i></span>' : ''}</div></div>`;
-  }
-  function openUser(u, pre) {
-    const isNew = !u; u = u || Object.assign({ role: 'member', zone: isAdmin() ? realZones()[0] : S.user.zone, perms: ['requests', 'tanzeem'], depts: [], active: true }, pre || {});
-    const self = !isNew && u.username === S.user.username;
-    const types = isAdmin() ? ['jamia', 'zone', 'dept', 'media'] : ['dept'];
-    let type = isNew ? (isAdmin() ? 'zone' : 'dept') : accessOf(u), media = (u.perms || []).indexOf('media') >= 0, fin = (u.perms || []).indexOf('finance') >= 0, pick = (u.depts || []).slice();
-    const zones = [...new Set(((S.meta && S.meta.allZones) || realZones()))];
-    const units = ((S.meta && S.meta.units) || []).filter(d => isAdmin() || d.zone === S.user.zone);
-    let memberId = u.memberId || '';
-    const s = sheet(`<h3>${isNew ? 'Give app access' : 'Edit access'}</h3><div class="subt">${isNew ? 'Choose the person, then what they can see.' : '@' + esc(u.username)}</div>
-      <div class="field"><label>Person (from Tanzeem)</label><input class="input" id="fpq" placeholder="Search name or phone" autocomplete="off"><div id="fpl" class="plist"></div><div id="fpsel" class="subt"></div></div>
-      <div class="field"><label>Full name</label><input class="input" id="fn" value="${esc(u.name || '')}"></div>
-      <div class="field"><label>Username (used to sign in)</label><input class="input" id="fu" autocapitalize="none" value="${esc(u.username || '')}"></div>
-      <div class="field"><label>Email (for password reset)</label><input class="input" id="fe" type="email" autocapitalize="none" value="${esc(u.email || '')}" placeholder="name@gmail.com"></div>
-      ${self ? '' : `<div class="field"><label>Access</label><div class="opts" id="ftype">${types.map(t => `<button class="opt ${type === t ? 'on' : ''}" data-t="${t}">${ACCESS[t]}</button>`).join('')}</div></div>`}
-      <div id="scopeBox"></div>
-      ${isNew ? `<div class="field"><label>Password (leave empty to generate one)</label><input class="input" id="fpw" type="text" autocapitalize="none"></div>
-        <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:14px"><input type="checkbox" id="fmail"> Email the login details to this person</label>` : ''}
-      <button class="btn btn-navy btn-block" id="fs">${isNew ? 'Create account' : 'Save changes'}</button>
-      ${!isNew && !self ? `<div class="actions" style="margin-top:10px">
-        <button class="btn btn-call" id="frp">${I.key} Reset password</button>
-        <button class="btn ${u.active ? 'btn-rm' : 'btn-wa'}" id="fa">${u.active ? I.pause + ' Pause' : I.play + ' Activate'}</button>
-        ${isAdmin() ? `<button class="btn btn-rm" id="fdel">${I.trash} Delete</button>` : ''}</div>` : ''}`);
-    const box = s.querySelector('#scopeBox');
-    // person picker
-    let PEOPLE = [];
-    const showSel = () => { const m = PEOPLE.find(x => x.id === memberId); s.querySelector('#fpsel').innerHTML = m ? `${I.check} <b>${esc(m.name)}</b> · ${esc(m.level)}${m.dept ? ' · ' + esc(m.dept) : ''}${m.zone ? ' · ' + esc(m.zone) : ''} <button class="linkbtn" id="fpx">change</button>` : (memberId ? 'Linked to Tanzeem' : 'Not linked to anyone in Tanzeem yet'); const x = s.querySelector('#fpx'); if (x) x.onclick = () => { memberId = ''; showSel(); s.querySelector('#fpq').focus(); }; };
-    const pickPerson = m => {
-      memberId = m.id; s.querySelector('#fn').value = m.name; s.querySelector('#fpl').innerHTML = ''; s.querySelector('#fpq').value = '';
-      if (isNew && !s.querySelector('#fu').value) s.querySelector('#fu').value = m.name.toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 20);
-      if (isNew && m.email && !s.querySelector('#fe').value) s.querySelector('#fe').value = m.email;
-      // suggest access from their responsibility
-      const r = String(m.resp || ''), zr = ((S.meta && S.meta.allZones) || []).find(z => r.indexOf('Nazim ' + z) >= 0), ur = units.filter(d => r.indexOf('Nazim ' + d.name) >= 0).map(d => d.name);
-      if (isNew && zr && isAdmin()) { type = 'zone'; u.zone = zr; } else if (isNew && ur.length) { type = 'dept'; pick = ur; }
-      s.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x.dataset.t === type)); drawScope(); showSel();
-    };
-    api('members').then(j => { PEOPLE = j.members || []; const pre0 = isNew && memberId && PEOPLE.find(x => x.id === memberId); if (pre0) pickPerson(pre0); else showSel(); }).catch(() => { });
-    s.querySelector('#fpq').oninput = e => {
-      const q = e.target.value.toLowerCase().trim(); const box2 = s.querySelector('#fpl');
-      if (q.length < 2) { box2.innerHTML = ''; return; }
-      const hits = PEOPLE.filter(m => (m.name + ' ' + m.phone + ' ' + m.reg).toLowerCase().indexOf(q) >= 0).slice(0, 6);
-      box2.innerHTML = hits.map(m => `<button class="prow" data-pm="${esc(m.id)}"><b>${esc(m.name)}</b><span>${esc(m.level)}${m.dept ? ' · ' + esc(m.dept) : ''}${m.account ? ' · has @' + esc(m.account) : ''}</span></button>`).join('') || '<div class="subt">Not in Tanzeem — add them in Tanzeem first.</div>';
-      box2.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => pickPerson(PEOPLE.find(m => m.id === b.dataset.pm)));
-    };
-    const drawScope = () => {
-      if (self) { box.innerHTML = ''; return; }
-      const mediaToggle = isAdmin() ? `<label class="switch"><input type="checkbox" id="fmd" ${media ? 'checked' : ''}> <span>Also in the media team</span></label><label class="switch"><input type="checkbox" id="ffn" ${fin ? 'checked' : ''}> <span>Finance team — sees all ayanat, approves & pays expenses</span></label>` : '';
-      if (type === 'zone') box.innerHTML = `<div class="field"><label>Which zone is this person the Nazim of?</label><select class="input" id="fz">${zones.map(z => `<option ${u.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div><div class="subt" style="margin-top:-6px">Sees every department and hostel of this zone.</div>${mediaToggle}`;
-      else if (type === 'dept') {
-        const pz = pick.length ? (units.find(d => d.name === pick[0]) || {}).zone : '';
-        const byZone = {}; units.forEach(d => (byZone[d.zone] = byZone[d.zone] || []).push(d));
-        box.innerHTML = `<div class="field"><label>Department(s) / hostel(s) — sees only these</label>${Object.keys(byZone).map(z => `<div class="ug">${esc(z)}</div><div class="chips" style="flex-wrap:wrap">${byZone[z].map(d => `<button class="chip ${pick.indexOf(d.name) >= 0 ? 'on' : ''} ${pz && pz !== z ? 'dim' : ''}" data-d="${esc(d.name)}">${esc(d.name)}</button>`).join('')}</div>`).join('')}</div>${mediaToggle}`;
-        box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const d = units.find(x => x.name === b.dataset.d); const z = d.zone; if (pick.length && (units.find(x => x.name === pick[0]) || {}).zone !== z) pick = []; pick = pick.indexOf(d.name) >= 0 ? pick.filter(x => x !== d.name) : pick.concat(d.name); drawScope(); });
-      } else box.innerHTML = type === 'media' ? '<div class="subt">Sees only the media screens: IJT posts, upload, website posts and coverage.</div>' + (isAdmin() ? `<label class="switch"><input type="checkbox" id="ffn" ${fin ? 'checked' : ''}> <span>Finance team too</span></label>` : '') : '<div class="subt">Sees and manages everything.</div>';
-      const md = box.querySelector('#fmd'); if (md) md.onchange = () => { media = md.checked; };
-      const fn = box.querySelector('#ffn'); if (fn) fn.onchange = () => { fin = fn.checked; };
-    };
-    drawScope();
-    s.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; s.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); drawScope(); });
-    s.querySelector('#fs').onclick = async () => {
-      const btn = s.querySelector('#fs');
-      const data = { original: isNew ? '' : u.username, name: s.querySelector('#fn').value, username: s.querySelector('#fu').value, email: s.querySelector('#fe').value, memberId };
-      if (self) Object.assign(data, { role: u.role, zone: u.zone, perms: u.perms, depts: u.depts });
-      else if (type === 'jamia') Object.assign(data, { role: 'admin', zone: 'ALL', perms: [], depts: [] });
-      else if (type === 'zone') Object.assign(data, { role: 'zone', zone: s.querySelector('#fz').value, perms: ['requests', 'tanzeem', 'reports'].concat(media ? ['media'] : [], fin ? ['finance'] : []), depts: [] });
-      else if (type === 'media') Object.assign(data, { role: 'member', zone: u.zone && u.zone !== 'ALL' ? u.zone : realZones()[0], perms: ['media'].concat(fin ? ['finance'] : []), depts: [] });
-      else {
-        if (!pick.length) return toast('Choose the department(s) or hostel(s)');
-        Object.assign(data, { role: 'member', zone: (units.find(d => d.name === pick[0]) || {}).zone, perms: ['requests', 'tanzeem'].concat(media ? ['media'] : [], fin ? ['finance'] : []), depts: pick });
-      }
-      if (isNew) { data.password = s.querySelector('#fpw').value; data.sendEmail = s.querySelector('#fmail').checked; }
-      btn.disabled = true;
-      try {
-        const j = await api('saveUser', { user: data });
-        s.remove();
-        if (isNew) showPassword(data.username, j.password, data.sendEmail && data.email); else toast('Saved');
-        renderAccounts();
-      } catch (e) { toast(e.message); btn.disabled = false; }
-    };
-    const frp = s.querySelector('#frp'); if (frp) frp.onclick = () => { s.remove(); openReset(u); };
-    const fa = s.querySelector('#fa'); if (fa) fa.onclick = async () => {
-      if (u.active && !window.confirm('Pause ' + (u.name || u.username) + '? They will be signed out and cannot sign in until reactivated.')) return;
-      try { await api('setActive', { username: u.username, active: !u.active }); s.remove(); toast(u.active ? 'Account paused' : 'Account activated'); renderAccounts(); } catch (e) { toast(e.message); }
-    };
-    const fdel = s.querySelector('#fdel'); if (fdel) fdel.onclick = async () => {
-      if (!window.confirm('Delete the account @' + u.username + ' permanently? This cannot be undone. (To block temporarily, use Pause instead.)')) return;
-      try { await api('deleteUser', { username: u.username }); s.remove(); toast('Account deleted'); renderAccounts(); } catch (e) { toast(e.message); }
-    };
-  }
-  function openReset(u) {
-    const s = sheet(`<h3>Reset password</h3><div class="subt">${esc(u.name || u.username)} · @${esc(u.username)}</div>
-      <div class="field"><label>New password (leave empty to generate one)</label><input class="input" id="rp" type="text" autocapitalize="none"></div>
-      <button class="btn btn-navy btn-block" id="rs">Set new password</button>
-      ${u.email ? `<button class="btn btn-block" style="background:var(--blue-soft);color:var(--ink-1);margin-top:10px" id="rm">${I.mail} Generate & email to ${esc(u.email)}</button>` : '<div class="notice" style="margin-top:12px">Add an email address to this account to send passwords by email.</div>'}`);
-    const go = async mail => {
-      try { const j = await api('resetPassword', { username: u.username, password: mail ? '' : s.querySelector('#rp').value, sendEmail: mail }); s.remove(); showPassword(u.username, j.password, j.mailed && u.email); }
-      catch (e) { toast(e.message); }
-    };
-    s.querySelector('#rs').onclick = () => go(false);
-    const rm = s.querySelector('#rm'); if (rm) rm.onclick = () => go(true);
-  }
-  function showPassword(username, password, mailedTo) {
-    const text = 'Jamiat UET app\nUsername: ' + username + '\nPassword: ' + password + '\nSign in: ' + location.href.split('#')[0] + '#/login';
-    const s = sheet(`<h3>Login details</h3><div class="subt">${mailedTo ? 'Also emailed to ' + esc(mailedTo) + '.' : 'Share these with the person. The password will not be shown again.'}</div>
-      <dl class="kv"><dt>Username</dt><dd><b>${esc(username)}</b></dd><dt>Password</dt><dd><b>${esc(password)}</b></dd></dl>
-      <div class="actions"><button class="btn btn-call" id="cp">${I.copy} Copy</button><a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">${I.wa} Send on WhatsApp</a></div>
-      <button class="btn btn-navy btn-block" style="margin-top:10px" id="ok">Done</button>`);
-    s.querySelector('#cp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(text).then(() => toast('Copied')); };
-    s.querySelector('#ok').onclick = () => s.remove();
-  }
+  
+  
+  
+  
+  
+  
 
   // ---------- shared helpers (structure / tanzeem / reports) ----------
   const LEVELS = ['Karkun', 'Rafiq', 'Umeedwar', 'Rukn'];
@@ -998,181 +860,21 @@
   }
 
   // ---------- tanzeem ----------
-  const TZ = { members: [], nisaab: [], level: 'all', status: 'all', zone: 'all', q: '', flag: '' };
-  async function renderTanzeem() {
-    if (!hasPerm('tanzeem')) { location.hash = '#/app'; return; }
-    shell('Tanzeem', isAdmin() ? 'All zones' : S.user.zone, '<div class="spinner"></div>', '#/app');
-    try { const [j] = await Promise.all([api('members'), loadMeta()]); TZ.members = j.members || []; TZ.nisaab = j.nisaab || []; } catch (e) { toast(e.message); }
-    drawTanzeem();
-  }
-  const nextLevel = l => LEVELS[LEVELS.indexOf(l) + 1] || '';
-  function bookProgress(m) {
-    const nl = nextLevel(m.level); if (!nl) return null;
-    const req = TZ.nisaab.filter(n => n.stage === nl); if (!req.length) return null;
-    const done = req.filter(n => m.books.indexOf(n.title) >= 0).length;
-    return { next: nl, done, total: req.length };
-  }
-  const stale = m => m.status === 'Active' && (!m.lastContact || Date.now() - new Date(m.lastContact).getTime() > 30 * 86400000);
-  const TZF = { dept: '', noreg: false, nophone: false };
-  const tzCount = () => (TZ.zone !== 'all' ? 1 : 0) + (TZF.dept ? 1 : 0) + (TZF.noreg ? 1 : 0) + (TZF.nophone ? 1 : 0);
-  const tzMatchNoStatus = m => { const st = TZ.status; TZ.status = 'all'; const r = tzMatch(m, false); TZ.status = st; return r; };
-  function tzMatch(m, ignoreLevel) {
-    if (TZ.status !== 'all' && m.status !== TZ.status) return false;
-    if (!ignoreLevel && TZ.level !== 'all' && m.level !== TZ.level) return false;
-    if (TZ.zone !== 'all' && m.zone !== TZ.zone) return false;
-    if (TZF.dept && m.dept !== TZF.dept && m.hostel !== TZF.dept) return false;
-    if (TZF.noreg && m.reg) return false;
-    if (TZF.nophone && m.phone) return false;
-    if (TZ.q && ![m.name, m.phone, m.reg, m.dept, m.hostel, m.resp].join(' ').toLowerCase().includes(TZ.q.toLowerCase())) return false;
-    return true;
-  }
-  function drawTanzeem() {
-    const all = TZ.members;
-    const base = all.filter(m => tzMatch(m, true));
-    const list = base.filter(m => TZ.level === 'all' || m.level === TZ.level)
-      .sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level) || a.name.localeCompare(b.name));
-    const act = [];
-    if (TZ.zone !== 'all') act.push(['zone', TZ.zone]); if (TZF.dept) act.push(['dept', TZF.dept]);
-    if (TZF.noreg) act.push(['noreg', 'Reg. no. missing']); if (TZF.nophone) act.push(['nophone', 'No phone']);
-    const main = document.querySelector('.main');
-    main.innerHTML = `
-      <div class="toolbar"><div class="search">${I.search}<input class="input" id="tq" placeholder="Search name, reg. no., phone" value="${esc(TZ.q)}"></div>
-        <button class="btn btn-sv sbtn" id="tflt" aria-label="Filters" style="position:relative">${I.filter || I.search}${tzCount() ? `<span class="fbadge">${tzCount()}</span>` : ''}</button>
-        <button class="btn btn-sv sbtn" id="svallT" aria-label="Save these to phone contacts">${I.uplus}</button></div>
-      <div class="lvseg">${['all', ...LEVELS.slice().reverse()].map(l => `<button class="${TZ.level === l ? 'on' : ''} ${l === 'all' ? '' : LEVEL_CLASS[l]}" data-lv="${l}"><b>${l === 'all' ? base.length : base.filter(m => m.level === l).length}</b><span>${l === 'all' ? 'All' : LV_SHORT[l]}</span></button>`).join('')}</div>
-      <div class="chips">${[['all', 'All'], ['Active', 'Active'], ['Inactive', 'Inactive']].map(([k, l]) => `<button class="chip ${TZ.status === k ? 'on' : ''}" data-tst="${k}">${l}<span class="n">${all.filter(m => tzMatchNoStatus(m) && (k === 'all' || m.status === k)).length}</span></button>`).join('')}</div>
-      ${act.length ? `<div class="chips">${act.map(([k, l]) => `<button class="chip on" data-rmf="${k}">${esc(l)} ✕</button>`).join('')}</div>` : ''}
-      <div class="mhead"><span>${list.length} ${list.length === 1 ? 'person' : 'people'}</span>${isAdmin() ? `<button class="linkbtn" id="nis" style="font-size:12px">${I.book} Nisaab</button>` : `<span>${list.filter(m => m.phone).length} with number</span>`}</div>
-      <div class="mlist">${list.length ? list.map(memberCard).join('') : `<div class="empty">${I.users}<div>${all.length ? 'No one matches this filter' : 'No members added yet. Tap + to add.'}</div></div>`}</div>`;
-    main.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { TZ.level = b.dataset.lv; drawTanzeem(); });
-    main.querySelectorAll('[data-tst]').forEach(b => b.onclick = () => { TZ.status = b.dataset.tst; drawTanzeem(); });
-    main.querySelectorAll('[data-rmf]').forEach(b => b.onclick = () => { const k = b.dataset.rmf; if (k === 'zone') TZ.zone = 'all'; else TZF[k] = k === 'dept' ? '' : false; drawTanzeem(); });
-    main.querySelectorAll('[data-mem]').forEach(b => b.onclick = e => { if (e.target.closest('a,button')) return; openMember(TZ.members.find(m => m.id === b.dataset.mem)); });
-    main.querySelectorAll('[data-addph]').forEach(b => b.onclick = e => { e.stopPropagation(); openMember(TZ.members.find(m => m.id === b.dataset.addph)); setTimeout(() => { const i = document.getElementById('mp'); if (i) i.focus(); }, 200); });
-    document.getElementById('tflt').onclick = openTzFilters;
-    document.getElementById('svallT').onclick = () => saveAll(list, 'UET J Tanzeem' + (TZ.level !== 'all' ? ' ' + TZ.level : ''));
-    const nis = document.getElementById('nis'); if (nis) nis.onclick = openNisaab;
-    let fab = document.getElementById('fab'); if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.setAttribute('aria-label', 'Add member'); fab.innerHTML = I.plus; $app.appendChild(fab); }
-    fab.onclick = () => openMember(null);
-    const q = document.getElementById('tq');
-    q.oninput = () => { TZ.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const pos = q.selectionStart; drawTanzeem(); const n = document.getElementById('tq'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
-  }
-  function openTzFilters() {
-    const all = TZ.members, uniq = a => [...new Set(a.filter(Boolean))].sort();
-    const zones = realZones(), depts = uniq(all.flatMap(m => [m.dept, m.hostel]));
-    const T = { status: TZ.status, zone: TZ.zone, dept: TZF.dept, noreg: TZF.noreg, nophone: TZF.nophone };
-    const s = sheet(`<h3>Filters</h3><div class="subt">Use as many as you like together.</div>
-      ${isAdmin() ? `<div class="field"><label>Zone</label><select class="input" id="fz"><option value="all">All zones</option>${zones.map(z => `<option ${T.zone === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>` : ''}
-      <div class="field"><label>Department / hostel</label><select class="input" id="fd"><option value="">Any</option>${depts.map(d => `<option ${T.dept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
-      <label class="lbl2">Missing details</label><div class="chips" style="flex-wrap:wrap"><button class="chip ${T.noreg ? 'on' : ''}" data-fx="noreg">Reg. no. missing<span class="n">${all.filter(m => !m.reg).length}</span></button><button class="chip ${T.nophone ? 'on' : ''}" data-fx="nophone">No phone<span class="n">${all.filter(m => !m.phone).length}</span></button></div>
-      <div class="ibar"><button class="btn btn-sv" id="fclr">Clear all</button><button class="btn btn-blue" id="fok">Show</button></div>`);
-    s.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { T[b.dataset.fx] = !T[b.dataset.fx]; b.classList.toggle('on'); });
-    s.querySelector('#fclr').onclick = () => { TZ.zone = 'all'; Object.assign(TZF, { dept: '', noreg: false, nophone: false }); s.remove(); drawTanzeem(); };
-    s.querySelector('#fok').onclick = () => { const z = s.querySelector('#fz'); TZ.zone = z ? z.value : 'all'; Object.assign(TZF, { dept: s.querySelector('#fd').value, noreg: T.noreg, nophone: T.nophone }); s.remove(); drawTanzeem(); };
-  }
-  function memberCard(m) {
-    const showSince = (m.level === 'Karkun' || m.level === 'Rafiq') && m.since;
-    const sub = [m.reg || '', showSince ? (since(m.since) === 'today' ? 'since today' : since(m.since)) : '', m.status !== 'Active' ? m.status : ''].filter(Boolean);
-    return `<div class="mrow" data-mem="${esc(m.id)}">
-      <div class="mtop"><span class="av ${LEVEL_CLASS[m.level]}">${esc(initials(m.name))}</span>
-        <span class="tx"><b>${esc(m.name)}</b>${m.resp ? `<small class="rsp">${esc(m.resp)}</small>` : ''}<small>${m.reg ? '' : '<em class="redtxt">Reg. no. missing</em>'}${esc(sub.join(' · '))}</small></span>
-        <span class="lvtag ${LEVEL_CLASS[m.level]}">${LV_SHORT[m.level] || esc(m.level)}</span></div>
-      ${m.phone ? `<div class="mbtns"><a class="mb c" href="tel:${esc(m.phone)}">${I.phone}<span>Call</span></a><a class="mb w" href="${waLink(m.phone)}" target="_blank" rel="noopener">${I.wa}<span>WhatsApp</span></a>${isSaved(m.phone) ? `<span class="mb done">${I.check}<span>Saved</span></span>` : svBtn(m, 'mb s')}</div>`
-        : `<div class="mbtns"><button class="mb x" data-addph="${esc(m.id)}">${I.plus}<span>No phone number — add it</span></button></div>`}
-    </div>`;
-  }
-  function memberUnits() {
-    const units = (S.meta && S.meta.units) || [];
-    const mine = u => isAdmin() || u.zone === S.user.zone;
-    return { depts: units.filter(u => u.type === 'Department' && mine(u)), hostels: units.filter(u => u.type === 'Hostel') };
-  }
-  function openMember(m) {
-    const isNew = !m;
-    m = m || { name: '', phone: '', reg: '', level: 'Karkun', since: new Date().toISOString(), dept: '', hostel: '', resp: '', status: 'Active', books: [], nextStep: '', nextDate: '', remarks: '' };
-    const { depts, hostels } = memberUnits();
-    const grp = list => { const by = {}; list.forEach(u => (by[u.zone] = by[u.zone] || []).push(u)); return Object.keys(by).map(z => `<optgroup label="${esc(z)}">${by[z].map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('')}</optgroup>`).join(''); };
-    const li = LEVELS.indexOf(m.level);
-    const books = m.books.slice();
-    const s = sheet(`<h3>${isNew ? 'Add member' : esc(m.name)}</h3>
-      <div class="subt">${isNew ? 'Karkun, Rafiq, Umeedwar or Rukn' : esc([m.dept, m.hostel].filter(Boolean).join(' · ')) + (m.source ? ' · from ' + esc(m.source) : '')}</div>
-      ${isNew ? '' : `<div class="ladder">${LEVELS.map((l, i) => `<div class="${i < li ? 'done' : i === li ? 'cur' : ''}"><i></i><span>${l}</span></div>`).join('')}</div>
-        <div class="actions" style="margin-bottom:14px">
-          <button class="btn btn-call" data-log="contact">${I.phone} Log contact</button>
-          <button class="btn btn-wa" data-log="meeting">${I.users} Log meeting</button>
-          <button class="btn btn-upd" data-log="remark">${I.file} Remark</button>
-        </div>`}
-      <div class="field"><label>Full name *</label><input class="input" id="mn" value="${esc(m.name)}"></div>
-      <div class="two"><div class="field"><label>Phone</label><input class="input" id="mp" inputmode="tel" value="${esc(m.phone)}"></div>
-        <div class="field"><label>Registration no. *</label><input class="input ${m.reg ? '' : 'err'}" id="mr" value="${esc(m.reg)}" placeholder="2025-CS-12"></div></div>
-      ${!m.reg ? '<div class="errline">Registration number is missing — please add it. The department is picked from it automatically.</div>' : ''}
-      <div class="two"><div class="field"><label>Level</label>${sel('ml', LEVELS, m.level)}</div>
-        <div class="field"><label>Level since</label><input class="input" type="date" id="ms" value="${esc(isoDay(m.since))}"></div></div>
-      ${!isNew && nextLevel(m.level) ? `<button class="linkbtn" id="promote" style="margin:-6px 0 12px">${I.star} Promote to ${nextLevel(m.level)} today</button>` : ''}
-      <div class="field"><label>Department</label><select class="input" id="md"><option value="">—</option>${grp(depts)}</select></div>
-      <div class="field"><label>Hostel (if a hostelite)</label><select class="input" id="mh"><option value="">Day scholar / not in hostel</option>${grp(hostels)}</select></div>
-      <div class="field"><label>Designation / responsibilities</label><input class="input" id="mresp" value="${esc(m.resp)}" placeholder="Use “Assign responsibility” below"></div>
-      ${!isNew && (isAdmin() || S.user.role === 'zone') ? `<div class="actions" style="margin:-4px 0 14px"><button class="btn btn-mv" id="masg">${I.star} Assign responsibility</button>${isAdmin() ? `<button class="btn btn-mv h" id="mtrf">${I.send} Transfer block</button>` : ''}</div>` : ''}
-      ${!isNew && isAdmin() ? (m.account ? `<a class="linkbtn" href="#/app/accounts" style="margin:-6px 0 14px;display:inline-flex">${I.key} Has app access: @${esc(m.account)}</a>` : `<button class="linkbtn" id="macc" style="margin:-6px 0 14px">${I.key} Give app access</button>`) : ''}
-      ${isAdmin() ? `<div class="field"><label>Status</label>${sel('mst', ['Active', 'Inactive'], m.status)}</div>` : `<input type="hidden" id="mst" value="${esc(m.status || 'Active')}">`}
-      <div id="bookBox"></div>
-      <div class="two"><div class="field"><label>Next step</label><input class="input" id="mns" value="${esc(m.nextStep)}" placeholder="e.g. Meet Nazim Ilaqa"></div>
-        <div class="field"><label>By date</label><input class="input" type="date" id="mnd" value="${esc(isoDay(m.nextDate))}"></div></div>
-      <div class="field"><label>Remarks</label><textarea class="input" id="mrm" placeholder="How is he progressing?">${esc(m.remarks)}</textarea></div>
-      <button class="btn btn-navy btn-block" id="msave">${isNew ? 'Add member' : 'Save'}</button>
-      ${isNew ? '' : `<h3 class="h-sec" style="margin-top:20px">History</h3><div id="hist"><div class="spinner"></div></div>
-        ${isAdmin() ? `<button class="btn btn-rm btn-block" style="margin-top:12px" id="mdel">${I.trash} Delete member</button>` : ''}`}`);
-    s.querySelector('#md').value = m.dept || ''; s.querySelector('#mh').value = m.hostel || '';
-    const drawBooks = () => {
-      const lv = s.querySelector('#ml').value, upto = LEVELS.indexOf(lv) + 1;
-      const stages = LEVELS.slice(1, upto + 1);
-      const items = TZ.nisaab.filter(n => stages.indexOf(n.stage) >= 0);
-      s.querySelector('#bookBox').innerHTML = items.length ? `<div class="field"><label>Syllabus completed</label>${stages.map(st => { const its = items.filter(n => n.stage === st); return its.length ? `<div class="ug">For ${st}</div><div class="opts">${its.map(n => `<button class="opt ${books.indexOf(n.title) >= 0 ? 'on' : ''}" data-book="${esc(n.title)}">${esc(n.title)}${n.kind === 'Hifz' ? ' (Hifz)' : ''}</button>`).join('')}</div>` : ''; }).join('')}</div>`
-        : (isAdmin() ? '<div class="notice">Add the syllabus (Nisaab) from the Tanzeem page to track books for each level.</div>' : '');
-      s.querySelectorAll('[data-book]').forEach(b => b.onclick = () => { const t = b.dataset.book, i = books.indexOf(t); if (i >= 0) books.splice(i, 1); else books.push(t); b.classList.toggle('on'); });
-    };
-    drawBooks(); s.querySelector('#ml').onchange = drawBooks;
-    const pr = s.querySelector('#promote'); if (pr) pr.onclick = () => { s.querySelector('#ml').value = nextLevel(m.level); s.querySelector('#ms').value = isoDay(new Date()); drawBooks(); pr.textContent = 'Will be saved as ' + nextLevel(m.level) + ' from today — tap Save'; };
-    s.querySelector('#msave').onclick = async () => {
-      const b = s.querySelector('#msave'); b.disabled = true;
-      const v = id => s.querySelector('#' + id).value;
-      if (!v('mn').trim()) { b.disabled = false; return toast('Name is required'); }
-      if (!v('mr').trim()) { b.disabled = false; s.querySelector('#mr').classList.add('err'); s.querySelector('#mr').focus(); return toast('Registration number is required'); }
-      const data = { requireReg: true, id: m.id || '', name: v('mn'), phone: v('mp'), reg: v('mr'), level: v('ml'), since: v('ms'), dept: v('md'), hostel: v('mh'), resp: v('mresp'), status: v('mst'), books, nextStep: v('mns'), nextDate: v('mnd'), remarks: v('mrm') };
-      try { await api('saveMember', { member: data }); s.remove(); toast(isNew ? 'Member added' : 'Saved'); renderTanzeem(); } catch (e) { toast(e.message); b.disabled = false; }
-    };
-    s.querySelectorAll('[data-log]').forEach(b => b.onclick = async () => {
-      const type = b.dataset.log;
-      let detail = '';
-      if (type === 'remark') { detail = window.prompt('Remark for ' + m.name); if (!detail) return; }
-      else { detail = window.prompt(type === 'contact' ? 'What was discussed? (optional)' : 'Meeting note (optional)', '') || ''; }
-      try { await api('logMember', { id: m.id, type, detail }); toast('Saved'); m.lastContact = type !== 'remark' ? new Date().toISOString() : m.lastContact; if (type === 'remark') { m.remarks = detail; s.querySelector('#mrm').value = detail; } loadHist(); } catch (e) { toast(e.message); }
-    });
-    const ma = s.querySelector('#masg'); if (ma) ma.onclick = () => { s.remove(); openAssign(m); };
-    const mt = s.querySelector('#mtrf'); if (mt) mt.onclick = () => { s.remove(); openTransfer(m); };
-    const mc = s.querySelector('#macc'); if (mc) mc.onclick = async () => { await loadMeta(); s.remove(); openUser(null, { name: m.name, username: m.name.toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 20), memberId: m.id, email: m.email || '', role: 'member', zone: m.zone, perms: ['requests', 'tanzeem'] }); };
-    const md = s.querySelector('#mdel'); if (md) md.onclick = async () => { if (!window.confirm('Delete ' + m.name + ' permanently? To keep the record, set status to “Left” instead.')) return; try { await api('deleteMember', { id: m.id }); s.remove(); renderTanzeem(); } catch (e) { toast(e.message); } };
-    const loadHist = async () => {
-      const h = s.querySelector('#hist'); if (!h) return;
-      try {
-        const j = await api('memberHistory', { id: m.id });
-        h.innerHTML = (j.history || []).length ? `<div class="tl">${j.history.map(x => `<div class="tli t-${esc(x.type)}"><b>${esc(x.detail)}</b><small>${esc(fmtDate(x.time))} · ${esc(x.by)}</small></div>`).join('')}</div>` : '<div class="hint">No history yet.</div>';
-      } catch (e) { h.innerHTML = ''; }
-    };
-    if (!isNew) loadHist();
-  }
-  function openNisaab() {
-    const block = st => TZ.nisaab.filter(n => n.stage === st).map(n => n.title + (n.kind === 'Hifz' ? ' (Hifz)' : '')).join('\n');
-    const s = sheet(`<h3>Syllabus (Nisaab)</h3><div class="subt">One book per line. Add “(Hifz)” at the end for memorisation. These are the books a person completes to reach each level.</div>
-      ${LEVELS.slice(1).map(st => `<div class="field"><label>To become ${st}</label><textarea class="input" id="ns-${st}" style="min-height:110px" placeholder="Book title">${esc(block(st))}</textarea></div>`).join('')}
-      <button class="btn btn-navy btn-block" id="nsave">Save syllabus</button>`);
-    s.querySelector('#nsave').onclick = async () => {
-      const list = [];
-      LEVELS.slice(1).forEach(st => s.querySelector('#ns-' + st).value.split('\n').map(x => x.trim()).filter(Boolean).forEach(line => {
-        const h = /\(hifz\)\s*$/i.test(line); list.push({ stage: st, title: line.replace(/\(hifz\)\s*$/i, '').trim(), kind: h ? 'Hifz' : 'Reading' });
-      }));
-      try { await api('saveNisaab', { list }); s.remove(); toast('Syllabus saved'); renderTanzeem(); } catch (e) { toast(e.message); }
-    };
-  }
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
 
   // ---------- monthly report ----------
   const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
@@ -1332,51 +1034,12 @@
     </div></section>`;
   }
 
-
   // ---------- events ----------
   const EV = { events: [], people: [], statuses: [], tab: 'events', event: 'all', status: 'all', zone: 'all', q: '', notMember: false, notMoved: false };
   const ST_P = { 'Not contacted': 'st-new', Contacted: 'st-contacted', Interested: 'st-contacted', Joined: 'st-good', 'Not interested': 'st-closed', 'No response': 'st-closed', 'Wrong number': 'st-closed' };
-  async function renderEvents() {
-    if (!(isAdmin() || hasPerm('requests'))) { location.hash = '#/app'; return; }
-    shell('Events', isAdmin() ? 'Participants → Tanzeem' : S.user.zone, '<div class="spinner"></div>', '#/app');
-    try { const [a] = await Promise.all([api('events'), loadMeta()]); EV.events = a.events || []; } catch (e) { toast(e.message); }
-    drawEvents();
-  }
-  function drawEvents() {
-    const main = document.querySelector('.main');
-    main.innerHTML = `
-      <div class="toolbar">
-        <div class="greet" style="flex:1;margin:0;font-size:15px">${EV.events.length} events · tap one to see who came</div>
-        ${isAdmin() ? `<button class="btn btn-sm btn-blue" id="imp" style="flex:none">${I.download} Import list</button>` : ''}
-      </div>
-      <div id="evBody"></div>`;
-    main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { EV.tab = b.dataset.tab; drawEvents(); });
-    const imp = document.getElementById('imp'); if (imp) imp.onclick = openImport;
-    drawEventCards();
-  }
-  function drawEventCards() {
-    const box = document.getElementById('evBody');
-    if (!EV.events.length) { box.innerHTML = `<div class="empty">${I.star}<div>No events yet.${isAdmin() ? ' Tap “Import list” to add an Excel or Google Form sheet of participants.' : ''}</div></div>`; return; }
-    const sorted = EV.events.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    const totalPeople = EV.events.reduce((m, e) => Math.max(m, 0), 0);
-    box.innerHTML = `<a class="acard evall" href="#/app/contacts"><div class="row1"><div class="ic">${I.users}</div><div class="who"><b>All participants</b><span>Everyone from every event who is not yet in Tanzeem — by zone</span></div><span class="go">›</span></div></a>
-      <div class="list">${sorted.map(e => { const costPer = e.cost && e.joinedAfter ? Math.round(e.cost / e.joinedAfter) : 0; return `<div class="acard evc" data-ev="${esc(e.name)}">
-        <div class="row1"><div class="who"><b>${esc(e.name)}</b><span>${e.date ? esc(fmtDate(e.date)) + ' · ' : ''}${e.people} people</span></div>${isAdmin() ? `<button class="btn btn-sm btn-call" data-eedit="${esc(e.name)}">Edit</button>` : ''}</div>
-        <div class="chips" style="flex-wrap:wrap;margin:10px 0 0">${Object.keys(e.lists).map(l => `<span class="chip">${esc(l)}<span class="n">${e.lists[l]}</span></span>`).join('')}</div>
-        <div class="pgrid" style="margin-top:12px">
-          <div><b class="lv-at">${e.inTanzeem}</b><span>In Tanzeem</span></div>
-          <div><b class="greent">${e.joinedAfter}</b><span>Joined after</span></div>
-          <div><b>${e.applied}</b><span>Filled join form</span></div>
-          <div><b>${pct(e.contacted, e.people)}%</b><span>Contacted</span></div>
-          <div><b class="${e.people - e.contacted ? 'redt' : ''}">${e.people - e.contacted}</b><span>Not contacted</span></div>
-          ${isAdmin() ? `<div><b>${e.girls}</b><span>Girls</span></div>` : ''}
-          ${isAdmin() && e.cost ? `<div><b>${Math.round(e.cost / 1000)}k</b><span>Cost (PKR)</span></div><div><b>${costPer ? Math.round(costPer / 1000) + 'k' : '—'}</b><span>Cost per new member</span></div>` : ''}
-        </div>
-        <div class="progress" title="Converted to Tanzeem"><i style="width:${pct(e.inTanzeem, e.people)}%"></i></div>
-      </div>`; }).join('')}</div>`;
-    box.querySelectorAll('[data-ev]').forEach(c => c.onclick = e => { if (e.target.closest('[data-eedit]')) return; CL.zone = 'all'; CL.only = 'all'; location.hash = '#/app/contacts/' + encodeURIComponent(c.dataset.ev); });
-    box.querySelectorAll('[data-eedit]').forEach(b => b.onclick = () => openEventEdit(EV.events.find(x => x.name === b.dataset.eedit)));
-  }
+  
+  
+  
   function evShort(n) { return n.replace(/\s*20\d\d\s*/, ' ').replace(/Engineers? Leadership Camp/i, 'ELC').trim(); }
   function drawPeople() {
     const box = document.getElementById('evBody');
@@ -1474,73 +1137,14 @@
     s.querySelectorAll('[data-unmv]').forEach(b => b.onclick = () => { if (!window.confirm('Remove from ' + b.dataset.unmv + '?')) return; s.remove(); movePeople([p], 'remove:' + b.dataset.unmv, '', after); });
     const ptz = s.querySelector('#ptz'); if (ptz) ptz.onclick = () => { s.remove(); toTanzeem(p, after); };
   }
-  function openEventEdit(e) {
-    const s = sheet(`<h3>${esc(e.name)}</h3><div class="subt">Cost is only visible to Nazim-e-Jamia and is used for cost per new member.</div>
-      <div class="field"><label>Event name</label><input class="input" id="en" value="${esc(e.name)}"></div>
-      <div class="two"><div class="field"><label>Date</label><input class="input" type="date" id="ed" value="${esc(isoDay(e.date))}"></div>
-        <div class="field"><label>Total cost (PKR)</label><input class="input" inputmode="numeric" id="ec" value="${esc(e.cost || '')}"></div></div>
-      <div class="field"><label>Notes</label><textarea class="input" id="eno">${esc(e.notes || '')}</textarea></div>
-      <button class="btn btn-navy btn-block" id="es">Save</button>`);
-    s.querySelector('#es').onclick = async () => {
-      try { await api('saveEvent', { original: e.name, name: s.querySelector('#en').value, date: s.querySelector('#ed').value, cost: s.querySelector('#ec').value, notes: s.querySelector('#eno').value }); s.remove(); toast('Saved'); renderEvents(); } catch (er) { toast(er.message); }
-    };
-  }
+  
   // ----- Excel import -----
   function loadXlsx() {
     if (window.XLSX) return Promise.resolve();
     return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('Could not load the Excel reader')); document.head.appendChild(sc); });
   }
-  const COLS = [['name', 'Name', /full ?name|^name$|^naam|student name/i, /father|email|team|reference/i], ['phone', 'Phone / WhatsApp', /whats|phone|contact|mobile|cell/i, /reg|roll|reference/i],
-    ['reg', 'Registration no.', /reg|roll/i, /referral|reference|fee|send|payment/i], ['email', 'Email', /e-?mail/i], ['campus', 'Campus', /campus/i], ['gender', 'Gender', /gender|male/i],
-    ['dept', 'Department', /depart|dept/i, /reg/i], ['hostel', 'Hostel', /hostel|hall/i], ['detail', 'Extra detail (e.g. competition)', /competition|team you|games|role/i]];
-  async function openImport() {
-    const s = sheet(`<h3>Import a participants list</h3><div class="subt">Excel (.xlsx) or CSV — e.g. a Google Form responses sheet. People already in the app are matched by registration number or phone, so nobody is repeated.</div>
-      <input type="file" id="xf" accept=".xlsx,.xls,.csv" class="input">
-      <div id="xbody"></div>`);
-    s.querySelector('#xf').onchange = async ev => {
-      const f = ev.target.files[0]; if (!f) return;
-      const body = s.querySelector('#xbody'); body.innerHTML = '<div class="spinner"></div>';
-      try {
-        await loadXlsx();
-        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
-        const sheets = wb.SheetNames.filter(n => (XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, blankrows: false }) || []).length > 1);
-        const guessList = /ambassador/i.test(f.name) ? 'Ambassadors' : /competition/i.test(f.name) ? 'Competitions' : /talent/i.test(f.name) ? 'Talent Award' : /fiesta|registration/i.test(f.name) ? 'Registration' : 'Participants';
-        const draw = sn => {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, blankrows: false, raw: false, defval: '' });
-          const head = (rows[0] || []).map(h => String(h).trim()), data = rows.slice(1).filter(r => r.some(c => String(c).trim()));
-          const det = {}; COLS.forEach(([k, , re, ex]) => { const i = head.findIndex((h, j) => re.test(h) && !(ex && ex.test(h)) && !Object.values(det).includes(j)); det[k] = i; });
-          const evOpts = EV.events.map(e => e.name);
-          body.innerHTML = `
-            ${sheets.length > 1 ? `<div class="field"><label>Sheet</label>${sel('xs', sheets, sn)}</div>` : ''}
-            <div class="field"><label>Event</label>${sel('xe', [...evOpts, ['__new', '+ New event']], evOpts[0] || '__new')}</div>
-            <div id="xnew" class="two"><div class="field"><label>New event name</label><input class="input" id="xen" placeholder="e.g. Welcome Party 2026"></div><div class="field"><label>Date</label><input class="input" type="date" id="xed"></div></div>
-            <div class="field"><label>This list is</label><input class="input" id="xl" value="${esc(guessList)}" placeholder="e.g. Registration, Ambassadors, Attendance"></div>
-            <div class="ug" style="padding-left:0">Columns (detected automatically — fix if wrong)</div>
-            <div class="rgrid">${COLS.map(([k, l]) => `<div class="field"><label>${l}</label><select class="input" data-col="${k}"><option value="-1">—</option>${head.map((h, i) => `<option value="${i}" ${det[k] === i ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('')}</select></div>`).join('')}</div>
-            <div class="hint" style="text-align:left">${data.length} rows found. First: ${esc((data[0] || []).slice(0, 5).join(' · '))}</div>
-            <button class="btn btn-navy btn-block" id="xgo" style="margin-top:10px">Import ${data.length} rows</button>`;
-          const xe = body.querySelector('#xe'), xn = body.querySelector('#xnew'); const sync = () => xn.style.display = xe.value === '__new' ? '' : 'none'; xe.onchange = sync; sync();
-          const xs = body.querySelector('#xs'); if (xs) xs.onchange = () => draw(xs.value);
-          body.querySelector('#xgo').onclick = async () => {
-            const map = {}; body.querySelectorAll('[data-col]').forEach(x => map[x.dataset.col] = +x.value);
-            if (map.name < 0 && map.phone < 0 && map.reg < 0) return toast('Pick at least the name, phone or registration column');
-            const isNew = xe.value === '__new', event = isNew ? body.querySelector('#xen').value.trim() : xe.value;
-            if (!event) return toast('Please name the event');
-            const out = data.map(r => { const o = {}; Object.keys(map).forEach(k => { if (map[k] >= 0) o[k] = String(r[map[k]] == null ? '' : r[map[k]]).trim(); }); return o; });
-            const b = body.querySelector('#xgo'); b.disabled = true; b.textContent = 'Importing…';
-            try {
-              let added = 0, merged = 0;
-              for (let i = 0; i < out.length; i += 150) { const j = await api('importEvent', { event, date: isNew ? body.querySelector('#xed').value : '', list: body.querySelector('#xl').value, rows: out.slice(i, i + 150) }); added += j.added; merged += j.merged; }
-              s.remove(); toast(`Imported: ${added} new people, ${merged} already known`); renderEvents();
-            } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Import'; }
-          };
-        };
-        draw(sheets[0] || wb.SheetNames[0]);
-      } catch (e) { body.innerHTML = `<div class="notice">${esc(e.message)}</div>`; }
-    };
-  }
-
-
+  
+  
 
   // ---------- save to phone contacts ----------
   // Name formula: "Full Name CS-26 KSK UET J" (KSK only for KSK campus); no reg → "Full Name UET J"
@@ -1986,7 +1590,7 @@
   }
 
   const tLabel = t => t === 'Not set' ? 'Not decided' : t;
-  const tCls = t => 'tp-' + String(t).split(' ')[0];
+  
   // ---------- Alumni (Sabiqeen) — one list, used by the Alumni page and Finance → Donors ----------
   const RELS = [['RUKAN', 'Rukan'], ['UWR', 'Umeedwar'], ['RFQ', 'Rafeeq'], ['NAZIM', 'Nazim (UET)']];
   const COUNTRIES = ['Saudi Arabia', 'UAE', 'UAE (Dubai)', 'UAE (Abu Dhabi)', 'Qatar', 'Middle East', 'Canada', 'Canada (Ottawa)', 'USA', 'UK', 'Germany', 'Australia', 'South Korea', 'Iraq', 'Japan', 'Turkey', 'Malaysia', 'China', 'Oman', 'Kuwait', 'Bahrain'];
@@ -2178,16 +1782,9 @@
   }
 
   // ---------- contact list (event people by zone) ----------
-  const fixPh = p => { let d = String(p.phone || '').replace(/\D/g, ''); if (d.length === 10 && d[0] === '3') d = '0' + d; if (d.length === 12 && d.indexOf('92') === 0) d = '0' + d.slice(2); if (d) p.phone = d; return p; };
+  
   const CL = { q: '', only: 'all', zone: 'all', event: 'all', open: {} };
-  async function renderContacts() {
-    if (!(isAdmin() || hasPerm('requests'))) { location.hash = '#/app'; return; }
-    const seg = route().split('/')[3]; CL.event = seg ? decodeURIComponent(seg) : 'all';
-    const ev = CL.event !== 'all';
-    shell(ev ? CL.event : 'All participants', ev ? 'Everyone who took part' : 'Not yet in Tanzeem', '<div class="spinner"></div>', '#/app/events');
-    try { const [b, a] = await Promise.all([api('eventPeople'), api('events'), loadMeta()]); EV.people = (b.people || []).map(fixPh); EV.statuses = b.statuses || []; EV.events = a.events || []; } catch (e) { toast(e.message); }
-    drawContacts();
-  }
+  
   const isMoved = p => (p.moved || []).length > 0;
   function clBase() {
     // jo Tanzeem mein aa gaya ya jis ne membership form bhar diya, woh yahan nahi dikhta
@@ -2271,7 +1868,6 @@
     c.oninput = () => { CL.q = c.value; clearTimeout(c._t); c._t = setTimeout(() => { const pos = c.selectionStart; drawContacts(); const n = document.getElementById('cq'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
   }
 
-
   // ---------- messages ----------
   const MS = { list: [], people: [] };
   async function renderMessages() {
@@ -2340,35 +1936,8 @@
   }
 
   // ---------- assign responsibility / transfer ----------
-  async function openAssign(m) {
-    let st; try { st = await api('structure'); } catch (e) { return toast(e.message); }
-    let zoneView = m.zone;
-    const s = sheet(`<h3>Assign responsibility</h3><div class="subt">${esc(m.name)} · ${esc(m.zone || '')}. The current holder is replaced automatically.</div><div id="asb"></div>`);
-    const draw = () => {
-      const units = st.units.filter(u => u.zone === zoneView);
-      const btn = (kind, target, label, holder) => `<button class="arow" data-kind="${kind}" data-target="${esc(target)}"><b>${esc(label)}</b><small>${holder ? 'Now: ' + esc(holder) : 'Vacant'}</small></button>`;
-      s.querySelector('#asb').innerHTML = `
-        ${isAdmin() ? `<div class="ug" style="padding-left:0">Jamia level</div>${st.positions.map(p => btn('position', p.position, p.position, p.name)).join('')}
-          <div class="ug" style="padding-left:0">Nazim Zone</div>${st.zones.filter(z => z.active).map(z => btn('zone', z.name, 'Nazim ' + z.name, z.nazim)).join('')}` : ''}
-        <div class="ug" style="padding-left:0">Nazim Department / Hostel — ${esc(zoneView)}</div>
-        ${isAdmin() ? `<div class="opts" style="margin-bottom:8px">${st.zones.filter(z => z.active).map(z => `<button class="opt ${z.name === zoneView ? 'on' : ''}" data-zv="${esc(z.name)}">${esc(z.name.replace(' Zone', ''))}</button>`).join('')}</div>` : ''}
-        ${units.map(u => btn('unit', u.name, 'Nazim ' + u.name, u.nazim)).join('') || '<div class="hint">No units in this zone</div>'}`;
-      s.querySelectorAll('[data-zv]').forEach(b => b.onclick = () => { zoneView = b.dataset.zv; draw(); });
-      s.querySelectorAll('[data-kind]').forEach(b => b.onclick = async () => {
-        const lbl = b.querySelector('b').textContent;
-        if (!window.confirm('Make ' + m.name + ' ' + lbl + '?')) return;
-        try { const j = await api('assignResp', { id: m.id, kind: b.dataset.kind, target: b.dataset.target }); s.remove(); toast(m.name + ' is now ' + j.label + (j.replaced ? ' (replaced ' + j.replaced + ')' : '')); renderTanzeem(); } catch (e) { toast(e.message); }
-      });
-    };
-    draw();
-  }
-  function openTransfer(m) {
-    const s = sheet(`<h3>Transfer to another block</h3><div class="subt">${esc(m.name)} keeps studying in ${esc(m.dept || 'his department')}, but will work in the block you choose.</div>
-      <div class="opts">${realZones().map(z => `<button class="opt ${z === m.zone ? 'on' : ''}" data-tz="${esc(z)}">${esc(z)}</button>`).join('')}</div>`);
-    s.querySelectorAll('[data-tz]').forEach(b => b.onclick = async () => {
-      try { await api('transferMember', { id: m.id, zone: b.dataset.tz }); s.remove(); toast(m.name + ' transferred to ' + b.dataset.tz); renderTanzeem(); } catch (e) { toast(e.message); }
-    });
-  }
+  
+  
 
   // ---------- media ----------
   const MD = { tab: 'caps', capF: 'Ready' };
@@ -2697,6 +2266,20 @@
 
   // ---------- boot ----------
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('OneSignalSDKWorker.js', { scope: './' }).catch(() => { });
+  let fbBooted = false, fbAuthKnown = false;
+  function bootFb() {
+    if (fbBooted || !window.FB) return; fbBooted = true;
+    FB.onChange(fbChanged);
+    FB.onUser(u => {
+      fbAuthKnown = true;
+      if (u) return afterFbLogin(u);
+      S.token = ''; S.user = null; localStorage.removeItem('uj_user');
+      if (route().startsWith('/app')) location.hash = '#/login'; else if (route() === '/login') render();
+    });
+  }
+  window.addEventListener('fb-ready', bootFb); bootFb();
+  // purana username wala token ab nahi chalta
+  if (localStorage.getItem('uj_token')) { localStorage.removeItem('uj_token'); S.token = ''; }
   render();
   loadSite().then(() => { const r = route(); if (!r.startsWith('/app') && r !== '/login') render(); });
 })();

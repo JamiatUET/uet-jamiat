@@ -1,8 +1,8 @@
 // Notifications (OneSignal) + offline app shell
 importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
-const CACHE = 'uetjamiat-v32';
-const SHELL = ['./', './index.html', './styles.css?v=32', './app.js?v=32', './config.js?v=32', './jamiat.png', './icon-192.png'];
+const CACHE = 'uetjamiat-v40';
+const SHELL = ['./', './index.html', './styles.css?v=40', './app.js?v=40', './config.js?v=40', './jamiat.png', './icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));
